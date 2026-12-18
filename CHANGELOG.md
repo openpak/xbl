@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add Grounded (`000000004027A245=2105342780`) to default `XBL_TITLES` and People title names (`"2105342780": "Grounded"`).
+- Add `POST /internal/v1/xsts/verify` on the private internal listener (`XBL_INTERNAL_ADDR`, `X-Internal-Key`) so downstream services (such as `openpak/playfab` for `LinkXboxAccount` / `LoginWithXbox`) can verify `XBL3.0` tokens and resolve the caller's OpenPak account ID, XUID, and Gamertag without sharing `xbl`'s signing key.
+- Echo the client's requested SISU `Sandbox` (defaulting to `"RETAIL"`) and answer `SpeechAccessibility` on `/users/me/profile/settings`.
+
 ## v0.2.0 - 2026-11-04
 
 - Account erasure (card #120): `DELETE /internal/accounts/{account_id}/data` with `Authorization: Bearer <ACCOUNT_ERASE_KEY>`, served on the

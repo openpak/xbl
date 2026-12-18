@@ -91,7 +91,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	titles := map[string]string{}
-	for k, v := range pairs(env("XBL_TITLES", "000000004426B87D=1739375565")) {
+	for k, v := range pairs(env("XBL_TITLES", "000000004426B87D=1739375565,000000004027A245=2105342780")) {
 		titles[strings.ToUpper(k)] = v
 	}
 	app := &App{
@@ -149,7 +149,7 @@ func run(log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		serve("internal", l, &obs.Logger{Log: log, Next: eraseHandler(os.Getenv("ACCOUNT_ERASE_KEY"), app.Erase, app.MSA.Internal(ik))})
+		serve("internal", l, &obs.Logger{Log: log, Next: eraseHandler(os.Getenv("ACCOUNT_ERASE_KEY"), app.Erase, xstsVerifyHandler(ik, app.Auth, app.Dir, app.MSA.Internal(ik)))})
 	}
 	hl, err := net.Listen("tcp", env("XBL_HEALTH_ADDR", ":23512"))
 	if err != nil {

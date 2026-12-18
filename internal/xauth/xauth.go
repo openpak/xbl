@@ -227,14 +227,18 @@ func (s *Service) sisu(w http.ResponseWriter, r *http.Request) {
 	title := s.Tokens.Mint(token.Claims{Kind: token.Title, Title: tid, Device: dev.Device}, userTTL)
 	user := s.Tokens.Mint(token.Claims{Kind: token.User, Account: acct}, userTTL)
 	xst := s.mintXSTS(u, rp, dev.Device, tid)
-	s.Log.Info("sisu authorize", "app", req.AppId, "title", tid, "rp", rp, "xuid", u.XUIDString())
+	sandbox := req.Sandbox
+	if sandbox == "" {
+		sandbox = "RETAIL"
+	}
+	s.Log.Info("sisu authorize", "app", req.AppId, "title", tid, "rp", rp, "sandbox", sandbox, "xuid", u.XUIDString())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"DeviceToken":        req.DeviceToken,
 		"TitleToken":         resp(title, userTTL, map[string]any{"xti": map[string]any{"tid": tid}}),
 		"UserToken":          resp(user, userTTL, map[string]any{"xui": []any{map[string]any{"uhs": s.Tokens.UserHash(acct)}}}),
 		"AuthorizationToken": resp(xst, xstsTTL, map[string]any{"xui": []any{s.xui(u)}}),
 		"WebPage":            "https://sisu.xboxlive.com/client/v33/default/view/index.html",
-		"Sandbox":            "RETAIL",
+		"Sandbox":            sandbox,
 		"UseModernGamertag":  true,
 		"Flow":               "",
 	})
@@ -339,7 +343,11 @@ var ErrNoAuth = errors.New("xauth: no valid authorization")
 
 // Authenticate reads "XBL3.0 x=<uhs>;<xsts>" (also XBL2.0).
 func (s *Service) Authenticate(r *http.Request) (*Caller, error) {
-	h := r.Header.Get("Authorization")
+	return s.AuthenticateHeader(r.Header.Get("Authorization"))
+}
+
+// AuthenticateHeader verifies a raw "XBL3.0 x=<uhs>;<xsts>" header value.
+func (s *Service) AuthenticateHeader(h string) (*Caller, error) {
 	_, rest, ok := strings.Cut(h, "x=")
 	if !ok {
 		return nil, ErrNoAuth

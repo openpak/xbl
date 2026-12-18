@@ -127,7 +127,7 @@ func (p *People) setting(u *ident.User, id string) (string, bool) {
 	switch id {
 	case "Gamertag", "ModernGamertag", "UniqueModernGamertag", "GameDisplayName", "AppDisplayName":
 		return u.Gamertag, true
-	case "ModernGamertagSuffix", "RealName", "Watermarks", "PreferredColor":
+	case "ModernGamertagSuffix", "RealName", "Watermarks", "PreferredColor", "SpeechAccessibility":
 		return "", true
 	case "Gamerscore", "TenureLevel":
 		return "0", true

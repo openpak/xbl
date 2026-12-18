@@ -70,7 +70,10 @@ func (a *App) init() {
 		},
 	}
 	a.People = &svc.People{Dir: a.Dir, Core: a.Core, Hub: a.Hub, Log: a.Log,
-		TitleName: map[string]string{"1739375565": "Minecraft Dungeons"},
+		TitleName: map[string]string{
+			"1739375565": "Minecraft Dungeons",
+			"2105342780": "Grounded",
+		},
 		Auth: func(r *http.Request) (*svc.Caller, error) {
 			c, err := auth.Authenticate(r)
 			if err != nil {
