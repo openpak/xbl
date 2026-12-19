@@ -26,7 +26,7 @@
 | `XBL_CORE_KEY` | `CORE_INTERNAL_KEY` | account core internal key |
 | `XBL_LINK_URL` | `https://openpak.org/link` | shown to the console as the verification URI |
 | `XBL_LINK_REDIRECT` | unset | set (e.g. `https://openpak.org/link`): the public `/link` form becomes a 302 to that page with `?code=`; the website signs the person in and approves through the private API |
-| `XBL_TITLES` | `000000004426B87D=1739375565,000000004027A245=2105342780` | MSA client id to Xbox title id (Minecraft, Grounded) |
+| `XBL_TITLES` | `000000004426B87D=1739375565,000000004027A245=2105342780,00000000441CC96B=2047319603` | MSA client id to Xbox title id (Minecraft Dungeons, Grounded, Minecraft Bedrock) |
 | `XBL_OBSERVE_BODIES` | unset | `1` logs request/response bodies with credentials redacted (test accounts only) |
 
 ## Build and test

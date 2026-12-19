@@ -53,6 +53,9 @@ type Service struct {
 	// MaxMembers is the template default when a session is created without
 	// constants (Multiplayer Manager never sends them).
 	MaxMembers int
+	// TitleMaxMembers overrides MaxMembers for specific Xbox title IDs
+	// (e.g. Minecraft Bedrock allows up to 40 players in a session).
+	TitleMaxMembers map[string]int
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -279,7 +282,7 @@ func (s *Service) put(w http.ResponseWriter, r *http.Request, c *Caller, ref Ref
 	created := false
 	if sess == nil {
 		created = true
-		sess = &Session{Ref: ref, Constants: s.defaultConstants(), System: map[string]any{}, Custom: map[string]any{},
+		sess = &Session{Ref: ref, Constants: s.defaultConstantsForTitle(c.Title), System: map[string]any{}, Custom: map[string]any{},
 			Branch: rta.NewID(), CorrelationID: rta.NewID(), StartTime: time.Now().UTC()}
 		if cons := obj(body["constants"]); cons != nil {
 			sess.Constants = merge(sess.Constants, cons)
@@ -356,8 +359,13 @@ func (s *Service) put(w http.ResponseWriter, r *http.Request, c *Caller, ref Ref
 	s.tap(sess, 0)
 }
 
-func (s *Service) defaultConstants() map[string]any {
+func (s *Service) defaultConstantsForTitle(title string) map[string]any {
 	max := s.MaxMembers
+	if title != "" && s.TitleMaxMembers != nil {
+		if tm := s.TitleMaxMembers[title]; tm > 0 {
+			max = tm
+		}
+	}
 	if max <= 0 {
 		max = 4
 	}

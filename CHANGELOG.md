@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add Minecraft Bedrock Switch (`00000000441CC96B=2047319603`) to default `XBL_TITLES`, People title names (`"2047319603": "Minecraft"`), and per-title MPSD `TitleMaxMembers` (`40`).
+- Add NSAL endpoints for `*.minecraft-services.net` (HTTPS/WSS), `*.realms.minecraft-services.net`, `*.realms.minecraft.net`, `*.minecraft.net`, and `b980a380.minecraft.playfabapi.com` / `*.minecraft.playfabapi.com`.
+- Route Xbox club, media, screenshot, comment, post, reputation, avatar, and `mobile.events.data.microsoft.com` hosts cleanly.
 - Support MPSD `type: "search"` handles (`POST /handles`, `GET`/`DELETE /handles/{id}`, and `POST /handles/query` with OData tag/string/number filtering) used by Grounded Crossplay matchmaking.
 - Add Grounded Shared Worlds (`as-maine-sharedsave-prod.azurewebsites.net`) and Community Playgrounds (`as-maine-playground-prod.azurewebsites.net`) endpoints to NSAL, and accept telemetry on `self.events.data.microsoft.com`.
 - Add Grounded (`000000004027A245=2105342780`) to default `XBL_TITLES` and People title names (`"2105342780": "Grounded"`).

@@ -53,6 +53,7 @@ func (a *App) init() {
 		return &rta.Caller{Account: c.Account, XUID: c.XUID}, nil
 	}}
 	a.MPSD = &mpsd.Service{Dir: a.Dir, Hub: a.Hub, Log: a.Log, MaxMembers: 4,
+		TitleMaxMembers: map[string]int{"2047319603": 40},
 		Auth: func(r *http.Request) (*mpsd.Caller, error) {
 			c, err := auth.Authenticate(r)
 			if err != nil {
@@ -72,6 +73,7 @@ func (a *App) init() {
 	a.People = &svc.People{Dir: a.Dir, Core: a.Core, Hub: a.Hub, Log: a.Log,
 		TitleName: map[string]string{
 			"1739375565": "Minecraft Dungeons",
+			"2047319603": "Minecraft",
 			"2105342780": "Grounded",
 		},
 		Auth: func(r *http.Request) (*svc.Caller, error) {
@@ -110,6 +112,17 @@ func (a *App) init() {
 		"client-strings.xboxlive.com":      http.HandlerFunc(p.Empty),
 		"multiplayeractivity.xboxlive.com": http.HandlerFunc(p.Empty),
 		"leaderboards.xboxlive.com":        http.HandlerFunc(p.Empty),
+		"clubhub.xboxlive.com":             http.HandlerFunc(p.Empty),
+		"clubaccounts.xboxlive.com":        http.HandlerFunc(p.Empty),
+		"clubpresence.xboxlive.com":        http.HandlerFunc(p.Empty),
+		"clubprofile.xboxlive.com":         http.HandlerFunc(p.Empty),
+		"clubmoderation.xboxlive.com":      http.HandlerFunc(p.Empty),
+		"comments.xboxlive.com":            http.HandlerFunc(p.Empty),
+		"userposts.xboxlive.com":           http.HandlerFunc(p.Empty),
+		"mediahub.xboxlive.com":            http.HandlerFunc(p.Empty),
+		"screenshotsmetadata.xboxlive.com": http.HandlerFunc(p.Empty),
+		"reputation.xboxlive.com":          http.HandlerFunc(p.Empty),
+		"avty.xboxlive.com":                http.HandlerFunc(p.Empty),
 		"login.live.com":                   a.MSA,
 		"device.auth.xboxlive.com":         auth,
 		"title.auth.xboxlive.com":          auth,
@@ -122,6 +135,7 @@ func (a *App) init() {
 		"vortex-win.data.microsoft.com":    http.HandlerFunc(svc.Sink),
 		"settings.data.microsoft.com":      http.HandlerFunc(svc.Sink),
 		"self.events.data.microsoft.com":   http.HandlerFunc(svc.Sink),
+		"mobile.events.data.microsoft.com": http.HandlerFunc(svc.Sink),
 	}
 }
 

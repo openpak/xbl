@@ -597,6 +597,12 @@ func (p *People) Empty(w http.ResponseWriter, r *http.Request) {
 		p.write(w, http.StatusOK, map[string]any{"achievements": []any{}, "pagingInfo": map[string]any{"continuationToken": nil, "totalRecords": 0}})
 	case strings.Contains(low, "/stats") || strings.HasPrefix(low, "/batch"):
 		p.write(w, http.StatusOK, map[string]any{"users": []any{}, "groups": []any{}})
+	case strings.Contains(low, "/clubs"):
+		p.write(w, http.StatusOK, map[string]any{"clubs": []any{}, "activityItems": []any{}})
+	case strings.Contains(low, "/screenshots") || strings.Contains(low, "/media") || strings.Contains(low, "/posts") || strings.Contains(low, "/comments"):
+		p.write(w, http.StatusOK, map[string]any{"values": []any{}, "activityItems": []any{}, "pagingInfo": map[string]any{"continuationToken": nil, "totalRecords": 0}})
+	case strings.Contains(low, "/reputation"):
+		p.write(w, http.StatusOK, map[string]any{"overallReputation": "GoodPlayer", "reputationScore": 100})
 	case r.Method == http.MethodPut || r.Method == http.MethodPost || r.Method == http.MethodDelete:
 		io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
 		w.WriteHeader(http.StatusOK)
