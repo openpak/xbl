@@ -10,11 +10,14 @@ package xauth
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -57,6 +60,8 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.title(w, r)
 	case path == "/user/authenticate":
 		s.user(w, r)
+	case path == "/authenticate" && strings.HasPrefix(host, "sisu."):
+		s.sisuAuthenticate(w, r)
 	case path == "/authorize" && strings.HasPrefix(host, "sisu."):
 		s.sisu(w, r)
 	case path == "/xsts/authorize":
@@ -178,11 +183,71 @@ func (s *Service) user(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp(tok, userTTL, map[string]any{"xui": []any{map[string]any{"uhs": s.Tokens.UserHash(acct)}}}))
 }
 
+type sisuAuthReq struct {
+	AppId       string            `json:"AppId"`
+	DeviceToken string            `json:"DeviceToken"`
+	Offers      []string          `json:"Offers"`
+	Query       map[string]string `json:"Query"`
+	RedirectUri string            `json:"RedirectUri"`
+	Sandbox     string            `json:"Sandbox"`
+	TitleId     string            `json:"TitleId"`
+	TokenType   string            `json:"TokenType"`
+}
+
+func (s *Service) sisuAuthenticate(w http.ResponseWriter, r *http.Request) {
+	var req sisuAuthReq
+	if err := readJSON(r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
+		return
+	}
+	if _, err := s.Tokens.Verify(req.DeviceToken, token.Device); err != nil {
+		s.Log.Warn("sisu authenticate: device token rejected", "app", req.AppId)
+		unauthorized(w, 2148916227)
+		return
+	}
+	var sidBytes [16]byte
+	_, _ = rand.Read(sidBytes[:])
+	sid := hex.EncodeToString(sidBytes[:])
+
+	q := url.Values{}
+	if req.AppId != "" {
+		q.Set("client_id", req.AppId)
+	}
+	redir := req.RedirectUri
+	if redir == "" {
+		redir = "https://login.live.com/oauth20_desktop.srf"
+	}
+	q.Set("redirect_uri", redir)
+	respType := req.TokenType
+	if respType == "" {
+		respType = "code"
+	}
+	q.Set("response_type", respType)
+	scope := strings.Join(req.Offers, " ")
+	if strings.TrimSpace(scope) == "" {
+		scope = "xboxlive.signin offline_access"
+	}
+	q.Set("scope", scope)
+	for k, v := range req.Query {
+		if k != "" && v != "" {
+			q.Set(k, v)
+		}
+	}
+	msaRedirect := "https://login.live.com/oauth20_authorize.srf?" + q.Encode()
+	w.Header().Set("X-SessionId", sid)
+	s.Log.Info("sisu authenticate", "app", req.AppId, "title", s.titleFor(req.AppId), "sandbox", req.Sandbox)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"MsaOauthRedirect":     msaRedirect,
+		"MsaRequestParameters": map[string]string{},
+	})
+}
+
 type sisuReq struct {
 	AccessToken       string
 	AppId             string
 	DeviceToken       string
 	Sandbox           string
+	SessionId         string
 	SiteName          string
 	RelyingParty      string
 	UseModernGamertag bool

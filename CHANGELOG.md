@@ -5,6 +5,7 @@
 - Add Grounded (`000000004027A245=2105342780`) to default `XBL_TITLES` and People title names (`"2105342780": "Grounded"`).
 - Add `POST /internal/v1/xsts/verify` on the private internal listener (`XBL_INTERNAL_ADDR`, `X-Internal-Key`) so downstream services (such as `openpak/playfab` for `LinkXboxAccount` / `LoginWithXbox`) can verify `XBL3.0` tokens and resolve the caller's OpenPak account ID, XUID, and Gamertag without sharing `xbl`'s signing key.
 - Echo the client's requested SISU `Sandbox` (defaulting to `"RETAIL"`) and answer `SpeechAccessibility` on `/users/me/profile/settings`.
+- Implement interactive SISU web sign-in (`POST sisu.xboxlive.com/authenticate` returning `MsaOauthRedirect` + `X-SessionId`, `GET`/`POST login.live.com/oauth20_authorize.srf`, and `grant_type=authorization_code` with PKCE S256 on `/oauth20_token.srf`) for XAL titles like Grounded.
 
 ## v0.2.0 - 2026-11-04
 

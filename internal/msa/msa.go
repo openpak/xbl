@@ -15,7 +15,9 @@ package msa
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -56,10 +58,18 @@ type Service struct {
 	// it (the website's page), carrying the code as ?code=.
 	LinkRedirect string
 
-	mu      sync.Mutex
-	pending map[string]*grant  // device_code -> grant
-	byUser  map[string]string  // user_code -> device_code
-	ended   map[string]endMark // user_code -> why it stopped (kept endedTTL)
+	mu        sync.Mutex
+	pending   map[string]*grant    // device_code -> grant
+	byUser    map[string]string    // user_code -> device_code
+	ended     map[string]endMark   // user_code -> why it stopped (kept endedTTL)
+	authCodes map[string]*authCode // OAuth2 authorization_code -> authCode
+}
+
+type authCode struct {
+	clientID, redirectURI, scope string
+	codeChallenge, method        string
+	account                      string
+	exp                          time.Time
 }
 
 // endMark remembers why a user code stopped being valid, so the approval page
@@ -86,12 +96,23 @@ type grant struct {
 
 // New builds the service.
 func New(c Core, t *token.Signer, log *slog.Logger, linkURL string) *Service {
-	return &Service{Core: c, Tokens: t, Log: log, LinkURL: linkURL, pending: map[string]*grant{}, byUser: map[string]string{}, ended: map[string]endMark{}}
+	return &Service{
+		Core:      c,
+		Tokens:    t,
+		Log:       log,
+		LinkURL:   linkURL,
+		pending:   map[string]*grant{},
+		byUser:    map[string]string{},
+		ended:     map[string]endMark{},
+		authCodes: map[string]*authCode{},
+	}
 }
 
 // ServeHTTP routes by path.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch strings.ToLower(r.URL.Path) {
+	case "/oauth20_authorize.srf":
+		s.authorize(w, r)
 	case "/oauth20_connect.srf":
 		s.connect(w, r)
 	case "/oauth20_token.srf":
@@ -163,6 +184,11 @@ func (s *Service) gc() {
 			delete(s.ended, c)
 		}
 	}
+	for code, ac := range s.authCodes {
+		if now.After(ac.exp) {
+			delete(s.authCodes, code)
+		}
+	}
 }
 
 // end records why g stopped (caller holds mu).
@@ -206,6 +232,55 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 			s.Log.Info("msa device code redeemed", "client", g.clientID)
 			s.issue(w, acct, g.scope)
 		}
+	case "authorization_code":
+		code := r.Form.Get("code")
+		s.mu.Lock()
+		s.gc()
+		ac, ok := s.authCodes[code]
+		if ok {
+			delete(s.authCodes, code)
+		}
+		s.mu.Unlock()
+		if !ok || time.Now().After(ac.exp) {
+			oauthError(w, http.StatusBadRequest, "invalid_grant", "The authorization code is invalid or expired.")
+			return
+		}
+		if redir := r.Form.Get("redirect_uri"); redir != "" && ac.redirectURI != "" && redir != ac.redirectURI {
+			oauthError(w, http.StatusBadRequest, "invalid_grant", "redirect_uri mismatch.")
+			return
+		}
+		if ac.codeChallenge != "" {
+			verifier := r.Form.Get("code_verifier")
+			if verifier == "" {
+				oauthError(w, http.StatusBadRequest, "invalid_grant", "code_verifier is required.")
+				return
+			}
+			var got string
+			switch strings.ToUpper(ac.method) {
+			case "", "S256":
+				sum := sha256.Sum256([]byte(verifier))
+				got = base64.RawURLEncoding.EncodeToString(sum[:])
+			case "PLAIN":
+				got = verifier
+			default:
+				oauthError(w, http.StatusBadRequest, "invalid_grant", "unsupported code_challenge_method.")
+				return
+			}
+			if !hmacEqual(got, ac.codeChallenge) {
+				oauthError(w, http.StatusBadRequest, "invalid_grant", "PKCE verification failed.")
+				return
+			}
+		}
+		if _, err := s.Core.GetAccount(r.Context(), ac.account); err != nil {
+			oauthError(w, http.StatusBadRequest, "invalid_grant", "The account is not available.")
+			return
+		}
+		scope := r.Form.Get("scope")
+		if scope == "" {
+			scope = ac.scope
+		}
+		s.Log.Info("msa authorization code redeemed", "client", ac.clientID)
+		s.issue(w, ac.account, scope)
 	case "refresh_token":
 		c, err := s.Tokens.Verify(r.Form.Get("refresh_token"), token.MSARefresh)
 		if err != nil {
@@ -437,6 +512,152 @@ func (s *Service) link(w http.ResponseWriter, r *http.Request) {
 	page.Execute(w, d)
 }
 
+var authPage = template.Must(template.New("authorize").Parse(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenPak - Sign in</title>
+<style>body{font-family:system-ui,sans-serif;max-width:28rem;margin:2rem auto;padding:0 1rem;color:#111}
+input{display:block;width:100%;box-sizing:border-box;padding:.6rem;margin:.3rem 0 1rem;font-size:1rem}
+button{padding:.7rem 1.4rem;font-size:1rem}.msg{padding:.8rem;border-radius:.4rem;background:#eef}.err{background:#fee}</style></head>
+<body><h1>Sign in with OpenPak</h1>
+<p>Sign in with your OpenPak account to enable cross-platform play.</p>
+{{if .Error}}<p class="msg err">{{.Error}}</p>{{end}}
+<form method="post">
+<input type="hidden" name="client_id" value="{{.ClientID}}">
+<input type="hidden" name="redirect_uri" value="{{.RedirectURI}}">
+<input type="hidden" name="state" value="{{.State}}">
+<input type="hidden" name="scope" value="{{.Scope}}">
+<input type="hidden" name="code_challenge" value="{{.CodeChallenge}}">
+<input type="hidden" name="code_challenge_method" value="{{.CodeChallengeMethod}}">
+<label>OpenPak email<input name="email" type="email" value="{{.Email}}" autocomplete="username" required></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+{{if .NeedOTP}}<label>Two-factor code<input name="otp" inputmode="numeric" autocomplete="one-time-code" required></label>{{end}}
+<button type="submit">Sign in</button></form>
+</body></html>`))
+
+type authPageData struct {
+	ClientID, RedirectURI, State, Scope       string
+	CodeChallenge, CodeChallengeMethod        string
+	Email, Error                              string
+	NeedOTP                                   bool
+}
+
+func allowedOAuthRedirect(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if strings.HasPrefix(scheme, "ms-xal-") {
+		return true
+	}
+	if scheme != "https" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "login.live.com" || host == "sisu.xboxlive.com"
+}
+
+func (s *Service) authorize(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	w.Header().Set("X-Frame-Options", "DENY")
+
+	if r.Method != http.MethodPost {
+		q := r.URL.Query()
+		redir := q.Get("redirect_uri")
+		if !allowedOAuthRedirect(redir) {
+			http.Error(w, "invalid redirect_uri", http.StatusBadRequest)
+			return
+		}
+		authPage.Execute(w, authPageData{
+			ClientID:            q.Get("client_id"),
+			RedirectURI:         redir,
+			State:               q.Get("state"),
+			Scope:               q.Get("scope"),
+			CodeChallenge:       q.Get("code_challenge"),
+			CodeChallengeMethod: q.Get("code_challenge_method"),
+		})
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	d := authPageData{
+		ClientID:            r.PostForm.Get("client_id"),
+		RedirectURI:         r.PostForm.Get("redirect_uri"),
+		State:               r.PostForm.Get("state"),
+		Scope:               r.PostForm.Get("scope"),
+		CodeChallenge:       r.PostForm.Get("code_challenge"),
+		CodeChallengeMethod: r.PostForm.Get("code_challenge_method"),
+		Email:               r.PostForm.Get("email"),
+	}
+	if !allowedOAuthRedirect(d.RedirectURI) {
+		http.Error(w, "invalid redirect_uri", http.StatusBadRequest)
+		return
+	}
+	v, err := s.Core.VerifyPassword(r.Context(), d.Email, r.PostForm.Get("password"))
+	switch {
+	case core.IsCode(err, core.CodeUnauthenticated):
+		d.Error = "That email and password do not match an OpenPak account."
+	case err != nil:
+		s.Log.Error("authorize: verify password", "err", err)
+		d.Error = "OpenPak accounts are unavailable right now. Try again in a minute."
+	case v.AccountID == "" || v.Status != core.StatusActive:
+		d.Error = "This account cannot sign in."
+	}
+	if d.Error == "" && v.TwoFactorRequired {
+		otp := strings.TrimSpace(r.PostForm.Get("otp"))
+		if otp == "" {
+			d.NeedOTP, d.Error = true, "Enter your two-factor code."
+		} else if err := s.Core.VerifySecondFactor(r.Context(), v.AccountID, otp); err != nil {
+			d.NeedOTP, d.Error = true, "That two-factor code is not right."
+		}
+	}
+	if d.Error != "" {
+		w.WriteHeader(http.StatusOK)
+		authPage.Execute(w, d)
+		return
+	}
+
+	code := randomString("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 40)
+	scope := d.Scope
+	if strings.TrimSpace(scope) == "" {
+		scope = "xboxlive.signin offline_access"
+	}
+	s.mu.Lock()
+	s.gc()
+	if s.authCodes == nil {
+		s.authCodes = map[string]*authCode{}
+	}
+	s.authCodes[code] = &authCode{
+		clientID:      d.ClientID,
+		redirectURI:   d.RedirectURI,
+		scope:         scope,
+		codeChallenge: d.CodeChallenge,
+		method:        d.CodeChallengeMethod,
+		account:       v.AccountID,
+		exp:           time.Now().Add(5 * time.Minute),
+	}
+	s.mu.Unlock()
+
+	target, err := url.Parse(d.RedirectURI)
+	if err != nil {
+		http.Error(w, "invalid redirect_uri", http.StatusBadRequest)
+		return
+	}
+	rq := target.Query()
+	rq.Set("code", code)
+	if d.State != "" {
+		rq.Set("state", d.State)
+	}
+	target.RawQuery = rq.Encode()
+	s.Log.Info("msa authorization code issued", "client", d.ClientID)
+	http.Redirect(w, r, target.String(), http.StatusFound)
+}
+
 func oauthError(w http.ResponseWriter, status int, code, desc string) {
 	writeJSON(w, status, map[string]string{"error": code, "error_description": desc})
 }
@@ -466,6 +687,12 @@ func (s *Service) EraseAccount(account string) int {
 		if g.account == account {
 			delete(s.byUser, g.userCode)
 			delete(s.pending, dc)
+			n++
+		}
+	}
+	for code, ac := range s.authCodes {
+		if ac.account == account {
+			delete(s.authCodes, code)
 			n++
 		}
 	}

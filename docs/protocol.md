@@ -4,8 +4,8 @@
 
 | Host | What |
 | --- | --- |
-| `login.live.com` | MSA remote-connect sign-in: `/oauth20_connect.srf` (device code), `/oauth20_token.srf` (device code and refresh grants), and `/link`, the page where a person enters the console's code with their OpenPak email and password (two-factor supported) |
-| `device.auth`, `title.auth`, `user.auth`, `xsts.auth`, `sisu.xboxlive.com` | device token, title and user tokens, SISU authorize, XSTS for any relying party |
+| `login.live.com` | MSA sign-in: `/oauth20_connect.srf` (device code), `/oauth20_authorize.srf` (interactive browser OAuth2 + PKCE S256), `/oauth20_token.srf` (device code, authorization code, and refresh grants), and `/link` (two-factor supported) |
+| `device.auth`, `title.auth`, `user.auth`, `xsts.auth`, `sisu.xboxlive.com` | device token, title and user tokens, SISU authenticate/authorize, XSTS for any relying party |
 | `title.mgt.xboxlive.com` | NSAL documents (default and per title) |
 | `profile.xboxlive.com` | profile settings (single, batch, social group) |
 | `social.xboxlive.com`, `peoplehub.xboxlive.com` | the friend list (account core friends) with presence |
