@@ -42,7 +42,9 @@ func nsalEndpoints() []nsalEndpoint {
 		{Protocol: "https", Host: "*.playfabapi.com", HostType: "wildcard", RelyingParty: "http://playfab.xboxlive.com/", TokenType: "JWT", SignaturePolicyIndex: &zero},
 		{Protocol: "https", Host: "playfabapi.com", HostType: "fqdn", RelyingParty: "http://playfab.xboxlive.com/", TokenType: "JWT", SignaturePolicyIndex: &zero},
 		{Protocol: "https", Host: "as-maine-sharedsave-prod.azurewebsites.net", HostType: "fqdn", RelyingParty: "https://as-maine-sharedsave-dev.azurewebsites.net/", TokenType: "JWT", SignaturePolicyIndex: &zero},
+		{Protocol: "https", Host: "as-maine-sharedsave-dev.azurewebsites.net", HostType: "fqdn", RelyingParty: "https://as-maine-sharedsave-dev.azurewebsites.net/", TokenType: "JWT", SignaturePolicyIndex: &zero},
 		{Protocol: "https", Host: "as-maine-playground-prod.azurewebsites.net", HostType: "fqdn", RelyingParty: "https://as-maine-playground-dev.azurewebsites.net/", TokenType: "JWT", SignaturePolicyIndex: &zero},
+		{Protocol: "https", Host: "as-maine-playground-dev.azurewebsites.net", HostType: "fqdn", RelyingParty: "https://as-maine-playground-dev.azurewebsites.net/", TokenType: "JWT", SignaturePolicyIndex: &zero},
 	}
 	return eps
 }
