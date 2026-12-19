@@ -108,17 +108,18 @@ type Member struct {
 
 // Handle is an MPSD handle.
 type Handle struct {
-	ID         string
-	Type       string // activity | invite | transfer
-	Ref        Ref
-	Origin     *Ref
-	OwnerXUID  uint64
-	Invited    uint64
-	TitleID    string
-	Context    string
-	ContextStr string
-	Expiration time.Time
-	Created    time.Time
+	ID               string
+	Type             string // activity | invite | transfer | search
+	Ref              Ref
+	Origin           *Ref
+	OwnerXUID        uint64
+	Invited          uint64
+	TitleID          string
+	Context          string
+	ContextStr       string
+	SearchAttributes map[string]any
+	Expiration       time.Time
+	Created          time.Time
 }
 
 func (s *Service) init() {
@@ -691,6 +692,23 @@ func (s *Service) postHandle(w http.ResponseWriter, r *http.Request, c *Caller) 
 		if o, ok := parseRef(body["originSessionRef"]); ok {
 			h.Origin = &o
 		}
+	case "search":
+		if !exists {
+			s.mu.Unlock()
+			errJSON(w, http.StatusForbidden, "target session does not exist")
+			return
+		}
+		if sa := obj(body["searchAttributes"]); sa != nil {
+			h.SearchAttributes = sa
+		} else {
+			h.SearchAttributes = map[string]any{}
+		}
+		for id, x := range s.handles {
+			if x.Type == "search" && x.OwnerXUID == c.XUID && x.Ref.key() == ref.key() {
+				delete(s.handles, id)
+			}
+		}
+		h.Expiration = time.Now().Add(24 * time.Hour)
 	default:
 		s.mu.Unlock()
 		errJSON(w, http.StatusBadRequest, "unsupported handle type")
@@ -736,6 +754,9 @@ func (s *Service) handleJSON(ctx context.Context, h *Handle) map[string]any {
 	}
 	if h.Origin != nil {
 		out["originSessionRef"] = *h.Origin
+	}
+	if h.Type == "search" && h.SearchAttributes != nil {
+		out["searchAttributes"] = h.SearchAttributes
 	}
 	return out
 }
@@ -793,41 +814,70 @@ func (s *Service) queryHandles(w http.ResponseWriter, r *http.Request, c *Caller
 		errJSON(w, http.StatusBadRequest, "bad json")
 		return
 	}
-	scid, _ := body["scid"].(string)
-	owners := map[uint64]bool{}
-	ow := obj(body["owners"])
-	if xs, ok := ow["xuids"].([]any); ok {
-		for _, x := range xs {
-			if v, err := strconv.ParseUint(fmt.Sprint(x), 10, 64); err == nil {
-				owners[v] = true
-			}
-		}
+	qtype, _ := body["type"].(string)
+	if qtype == "" {
+		qtype = "activity"
 	}
-	if people := obj(ow["people"]); people != nil && s.Friends != nil {
-		mx, _ := people["monikerXuid"].(string)
-		x, _ := strconv.ParseUint(mx, 10, 64)
-		acct := c.Account
-		if x != 0 && x != c.XUID {
-			if u, err := s.Dir.ByXUID(r.Context(), x); err == nil {
-				acct = u.AccountID
+	qtype = strings.ToLower(qtype)
+	scid, _ := body["scid"].(string)
+	tmpl, _ := body["templateName"].(string)
+	filterStr, _ := body["filter"].(string)
+	owners := map[uint64]bool{}
+	hasOwners := false
+	ow := obj(body["owners"])
+	if ow != nil {
+		if xs, ok := ow["xuids"].([]any); ok {
+			hasOwners = true
+			for _, x := range xs {
+				if v, err := strconv.ParseUint(fmt.Sprint(x), 10, 64); err == nil {
+					owners[v] = true
+				}
 			}
 		}
-		fs, err := s.Friends(r.Context(), acct)
-		if err == nil {
-			for _, f := range fs {
-				owners[ident.XUIDFor(f)] = true
+		if people := obj(ow["people"]); people != nil && s.Friends != nil {
+			hasOwners = true
+			mx, _ := people["monikerXuid"].(string)
+			x, _ := strconv.ParseUint(mx, 10, 64)
+			acct := c.Account
+			if x != 0 && x != c.XUID {
+				if u, err := s.Dir.ByXUID(r.Context(), x); err == nil {
+					acct = u.AccountID
+				}
+			}
+			fs, err := s.Friends(r.Context(), acct)
+			if err == nil {
+				for _, f := range fs {
+					owners[ident.XUIDFor(f)] = true
+				}
 			}
 		}
 	}
 	s.mu.Lock()
 	s.init()
+	s.gcHandles()
 	type item struct {
 		h    *Handle
 		sess *Session
 	}
 	var items []item
 	for _, h := range s.handles {
-		if h.Type != "activity" || !owners[h.OwnerXUID] || (scid != "" && !strings.EqualFold(h.Ref.SCID, scid)) {
+		if strings.ToLower(h.Type) != qtype {
+			continue
+		}
+		if scid != "" && !strings.EqualFold(h.Ref.SCID, scid) {
+			continue
+		}
+		if tmpl != "" && !strings.EqualFold(h.Ref.Template, tmpl) {
+			continue
+		}
+		if qtype == "activity" {
+			if !owners[h.OwnerXUID] {
+				continue
+			}
+		} else if hasOwners && !owners[h.OwnerXUID] {
+			continue
+		}
+		if qtype == "search" && filterStr != "" && !matchSearchFilter(h.SearchAttributes, filterStr) {
 			continue
 		}
 		items = append(items, item{h, s.sessions[h.Ref.key()]})
@@ -843,18 +893,174 @@ func (s *Service) queryHandles(w http.ResponseWriter, r *http.Request, c *Caller
 			jr = "none"
 		}
 		closed, _ := it.sess.System["closed"].(bool)
-		results = append(results, map[string]any{
-			"type": "activity", "id": it.h.ID, "sessionRef": it.h.Ref,
+		customProps := it.sess.Custom
+		if customProps == nil {
+			customProps = map[string]any{}
+		}
+		entry := map[string]any{
+			"type": it.h.Type, "id": it.h.ID, "version": 1, "sessionRef": it.h.Ref,
 			"ownerXuid": strconv.FormatUint(it.h.OwnerXUID, 10), "titleId": it.h.TitleID,
-			"customProperties": map[string]any{},
+			"createTime": ts(it.h.Created),
+			"customProperties": customProps,
 			"relatedInfo": map[string]any{
 				"membersCount": len(it.sess.Members), "maxMembersCount": s.maxMembers(it.sess),
 				"joinRestriction": jr, "visibility": "open", "closed": closed,
+				"customProperties": customProps,
 			},
-		})
+		}
+		if it.h.Type == "search" && it.h.SearchAttributes != nil {
+			entry["searchAttributes"] = it.h.SearchAttributes
+		}
+		results = append(results, entry)
 	}
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+}
+
+// matchSearchFilter evaluates common MPSD search-handle OData filters such as
+// "tags/any(t:t eq 'public') and strings/hostname eq 'SwitchTest'" or "or" clauses.
+func matchSearchFilter(attrs map[string]any, filter string) bool {
+	if strings.TrimSpace(filter) == "" {
+		return true
+	}
+	// Split on top-level " or " first, then " and ".
+	orParts := splitCI(filter, " or ")
+	for _, orClause := range orParts {
+		andParts := splitCI(orClause, " and ")
+		allOK := true
+		for _, raw := range andParts {
+			clause := strings.TrimSpace(strings.Trim(strings.TrimSpace(raw), "()"))
+			if clause == "" {
+				continue
+			}
+			if !evalSearchClause(attrs, clause) {
+				allOK = false
+				break
+			}
+		}
+		if allOK {
+			return true
+		}
+	}
+	return false
+}
+
+func splitCI(s, sep string) []string {
+	low := strings.ToLower(s)
+	lowSep := strings.ToLower(sep)
+	var out []string
+	start := 0
+	for {
+		i := strings.Index(low[start:], lowSep)
+		if i < 0 {
+			out = append(out, s[start:])
+			return out
+		}
+		out = append(out, s[start:start+i])
+		start += i + len(sep)
+	}
+}
+
+func evalSearchClause(attrs map[string]any, clause string) bool {
+	low := strings.ToLower(clause)
+	// tags/any(t:t eq 'value') or tags/any(d:tolower(d) eq 'value')
+	if strings.HasPrefix(low, "tags/any(") {
+		q1 := strings.IndexByte(clause, '\'')
+		q2 := strings.LastIndexByte(clause, '\'')
+		if q1 >= 0 && q2 > q1 {
+			want := clause[q1+1 : q2]
+			if tags, ok := attrs["tags"].([]any); ok {
+				for _, t := range tags {
+					if strings.EqualFold(fmt.Sprint(t), want) {
+						return true
+					}
+				}
+			}
+			return false
+		}
+		return true
+	}
+	// strings/<key> eq 'value' or ne 'value'
+	if strings.HasPrefix(low, "strings/") || strings.HasPrefix(low, "tolower(strings/") {
+		rest := clause
+		if strings.HasPrefix(low, "tolower(") {
+			rest = rest[len("tolower("):]
+		}
+		rest = rest[len("strings/"):]
+		keyEnd := strings.IndexAny(rest, " )")
+		if keyEnd <= 0 {
+			return true
+		}
+		key := rest[:keyEnd]
+		opRest := strings.ToLower(strings.TrimSpace(rest[keyEnd:]))
+		opRest = strings.TrimPrefix(opRest, ")")
+		opRest = strings.TrimSpace(opRest)
+		q1 := strings.IndexByte(rest, '\'')
+		q2 := strings.LastIndexByte(rest, '\'')
+		if q1 < 0 || q2 <= q1 {
+			return true
+		}
+		want := rest[q1+1 : q2]
+		got := ""
+		if sm := obj(attrs["strings"]); sm != nil {
+			for k, v := range sm {
+				if strings.EqualFold(k, key) {
+					got = fmt.Sprint(v)
+					break
+				}
+			}
+		}
+		if strings.HasPrefix(opRest, "ne") {
+			return !strings.EqualFold(got, want)
+		}
+		return strings.EqualFold(got, want)
+	}
+	// numbers/<key> eq|ne|gt|ge|lt|le <num>
+	if strings.HasPrefix(low, "numbers/") {
+		fields := strings.Fields(clause[len("numbers/"):])
+		if len(fields) >= 3 {
+			key := fields[0]
+			op := strings.ToLower(fields[1])
+			want, err := strconv.ParseFloat(fields[2], 64)
+			if err != nil {
+				return true
+			}
+			var got float64
+			found := false
+			if nm := obj(attrs["numbers"]); nm != nil {
+				for k, v := range nm {
+					if strings.EqualFold(k, key) {
+						switch n := v.(type) {
+						case float64:
+							got, found = n, true
+						case int:
+							got, found = float64(n), true
+						}
+						break
+					}
+				}
+			}
+			if !found {
+				return false
+			}
+			switch op {
+			case "eq":
+				return got == want
+			case "ne":
+				return got != want
+			case "gt":
+				return got > want
+			case "ge":
+				return got >= want
+			case "lt":
+				return got < want
+			case "le":
+				return got <= want
+			}
+		}
+	}
+	// Unrecognized filter predicate: do not fail closed on unknown OData syntax.
+	return true
 }
 
 // EraseAccount removes the account from every session (a session left empty ends) and drops the

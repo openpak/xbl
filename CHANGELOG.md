@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support MPSD `type: "search"` handles (`POST /handles`, `GET`/`DELETE /handles/{id}`, and `POST /handles/query` with OData tag/string/number filtering) used by Grounded Crossplay matchmaking.
+- Add Grounded Shared Worlds (`as-maine-sharedsave-prod.azurewebsites.net`) and Community Playgrounds (`as-maine-playground-prod.azurewebsites.net`) endpoints to NSAL, and accept telemetry on `self.events.data.microsoft.com`.
 - Add Grounded (`000000004027A245=2105342780`) to default `XBL_TITLES` and People title names (`"2105342780": "Grounded"`).
 - Add `POST /internal/v1/xsts/verify` on the private internal listener (`XBL_INTERNAL_ADDR`, `X-Internal-Key`) so downstream services (such as `openpak/playfab` for `LinkXboxAccount` / `LoginWithXbox`) can verify `XBL3.0` tokens and resolve the caller's OpenPak account ID, XUID, and Gamertag without sharing `xbl`'s signing key.
 - Echo the client's requested SISU `Sandbox` (defaulting to `"RETAIL"`) and answer `SpeechAccessibility` on `/users/me/profile/settings`.

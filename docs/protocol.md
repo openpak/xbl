@@ -14,7 +14,7 @@
 | `rta.xboxlive.com` | the Real-Time Activity websocket (`rta.xboxlive.com.V2`): MPSD connection ids, session taps, game invites, presence changes |
 | `notify.xboxlive.com` | notification endpoint registration |
 | `privacy`, `userstats`, `achievements`, `client-strings`, `multiplayeractivity`, ... | permissive or empty answers |
-| `vortex-events.xboxlive.com`, `*.data.microsoft.com` | telemetry, accepted and dropped |
+| `vortex-events.xboxlive.com`, `*.data.microsoft.com`, `self.events.data.microsoft.com` | telemetry, accepted and dropped |
 | `images-eds.xboxlive.com` | gamerpics (the account's avatar) |
 
 Tokens are xbl's own (HMAC-signed, opaque to clients). Sessions, handles and

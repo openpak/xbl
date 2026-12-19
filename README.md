@@ -21,7 +21,7 @@ OpenPak's Xbox Network Server.
 | `title.mgt.xboxlive.com`, `profile.xboxlive.com`, `images-eds.xboxlive.com` | NSAL documents, profile settings, gamerpics |
 | `notify.xboxlive.com` | notification endpoint registration |
 | `privacy`, `userstats`, `achievements`, `client-strings`, `multiplayeractivity` | permissive or empty answers |
-| `vortex-events.xboxlive.com`, `*.data.microsoft.com` | telemetry, accepted and dropped |
+| `vortex-events.xboxlive.com`, `*.data.microsoft.com`, `self.events.data.microsoft.com` | telemetry, accepted and dropped |
 
 The full host table is in [protocol.md](docs/protocol.md).
 

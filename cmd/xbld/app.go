@@ -121,6 +121,7 @@ func (a *App) init() {
 		"vortex.data.microsoft.com":        http.HandlerFunc(svc.Sink),
 		"vortex-win.data.microsoft.com":    http.HandlerFunc(svc.Sink),
 		"settings.data.microsoft.com":      http.HandlerFunc(svc.Sink),
+		"self.events.data.microsoft.com":   http.HandlerFunc(svc.Sink),
 	}
 }
 
