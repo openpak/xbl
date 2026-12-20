@@ -108,3 +108,53 @@ func TestSearchHandleCreateAndQuery(t *testing.T) {
 		t.Fatalf("expected 0 results for non-matching tag, got %d", len(resp.Results))
 	}
 }
+
+func TestMPSD64BitWebRTCNetworkIDPreserved(t *testing.T) {
+	u1 := &ident.User{AccountID: "acct-host", XUID: 2596583871592332, Gamertag: "SwitchTest"}
+	u2 := &ident.User{AccountID: "acct-join", XUID: 2661945393751134, Gamertag: "WiiUTest"}
+	caller := u1
+	svc := &Service{
+		Auth: func(r *http.Request) (*Caller, error) {
+			return &Caller{Account: caller.AccountID, XUID: caller.XUID, Title: "1639060910"}, nil
+		},
+		Dir: fakeDir{users: map[string]*ident.User{u1.AccountID: u1, u2.AccountID: u2}},
+		Friends: func(_ context.Context, _ string) ([]string, error) {
+			return []string{u1.AccountID}, nil
+		},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+
+	const wantNetID = "15992714588439526294"
+	sessPath := "/serviceconfigs/00000000-0000-0000-0000-000061b215ae/sessionTemplates/BadgerLobby_4p/sessions/1a070e84-0e84-49d0-89a4-8d9663345fc5"
+	putBody := `{"members":{"me":{"constants":{"system":{"initialize":true,"xuid":"2596583871592332"}},"properties":{"system":{"active":true}}}},"properties":{"custom":{"WebRTCNetworkId":` + wantNetID + `,"SupportedConnections":[{"ConnectionType":3,"WebRTCNetworkId":` + wantNetID + `}]}}}`
+	req := httptest.NewRequest(http.MethodPut, sessPath, bytes.NewBufferString(putBody))
+	rec := httptest.NewRecorder()
+	svc.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("PUT session: got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte(`"WebRTCNetworkId":`+wantNetID)) {
+		t.Fatalf("PUT response lost 64-bit WebRTCNetworkId precision: %s", rec.Body.String())
+	}
+
+	handleBody := `{"type":"activity","version":1,"sessionRef":{"scid":"00000000-0000-0000-0000-000061b215ae","templateName":"BadgerLobby_4p","name":"1a070e84-0e84-49d0-89a4-8d9663345fc5"}}`
+	req = httptest.NewRequest(http.MethodPost, "/handles", bytes.NewBufferString(handleBody))
+	rec = httptest.NewRecorder()
+	svc.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /handles: got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Query from friend via owners.xuids and verify full 64-bit precision in relatedInfo.customProperties.
+	caller = u2
+	queryBody := `{"owners":{"xuids":["2596583871592332"]},"scid":"00000000-0000-0000-0000-000061b215ae","type":"activity"}`
+	req = httptest.NewRequest(http.MethodPost, "/handles/query?include=relatedInfo,customProperties", bytes.NewBufferString(queryBody))
+	rec = httptest.NewRecorder()
+	svc.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /handles/query: got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte(`"WebRTCNetworkId":`+wantNetID)) {
+		t.Fatalf("query response lost 64-bit WebRTCNetworkId precision: %s", rec.Body.String())
+	}
+}

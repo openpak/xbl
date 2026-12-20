@@ -136,7 +136,9 @@ var secretKey = regexp.MustCompile(`(?i)token|ticket|password|secret|signature|p
 // that is not JSON is returned with long base64-looking runs elided.
 func Redact(b []byte) string {
 	var v any
-	if json.Unmarshal(b, &v) != nil {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if dec.Decode(&v) != nil {
 		if q, err := url.ParseQuery(string(b)); err == nil && strings.Contains(string(b), "=") && !strings.ContainsAny(string(b), " {<") {
 			for k := range q {
 				if secretKey.MatchString(k) || k == "code" || k == "otp" {

@@ -9,6 +9,7 @@
 package mpsd
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -209,7 +210,9 @@ func readBody(r *http.Request) (map[string]any, error) {
 		return map[string]any{}, nil
 	}
 	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if err := dec.Decode(&m); err != nil {
 		return nil, err
 	}
 	return m, nil
@@ -388,11 +391,19 @@ func (s *Service) defaultConstantsForTitle(title string) map[string]any {
 }
 
 func (s *Service) maxMembers(sess *Session) int {
-	if v, ok := obj(sess.Constants["system"])["maxMembersCount"].(float64); ok && v > 0 {
-		return int(v)
-	}
-	if v, ok := obj(sess.Constants["system"])["maxMembersCount"].(int); ok && v > 0 {
-		return v
+	switch v := obj(sess.Constants["system"])["maxMembersCount"].(type) {
+	case json.Number:
+		if n, err := v.Int64(); err == nil && n > 0 {
+			return int(n)
+		}
+	case float64:
+		if v > 0 {
+			return int(v)
+		}
+	case int:
+		if v > 0 {
+			return v
+		}
 	}
 	return 4
 }
@@ -1039,6 +1050,10 @@ func evalSearchClause(attrs map[string]any, clause string) bool {
 				for k, v := range nm {
 					if strings.EqualFold(k, key) {
 						switch n := v.(type) {
+						case json.Number:
+							if f, err := n.Float64(); err == nil {
+								got, found = f, true
+							}
 						case float64:
 							got, found = n, true
 						case int:
