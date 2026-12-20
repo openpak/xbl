@@ -53,7 +53,7 @@ func (a *App) init() {
 		return &rta.Caller{Account: c.Account, XUID: c.XUID}, nil
 	}}
 	a.MPSD = &mpsd.Service{Dir: a.Dir, Hub: a.Hub, Log: a.Log, MaxMembers: 4,
-		TitleMaxMembers: map[string]int{"2047319603": 40},
+		TitleMaxMembers: map[string]int{"2047319603": 40, "1639060910": 8},
 		Auth: func(r *http.Request) (*mpsd.Caller, error) {
 			c, err := auth.Authenticate(r)
 			if err != nil {
@@ -72,6 +72,7 @@ func (a *App) init() {
 	}
 	a.People = &svc.People{Dir: a.Dir, Core: a.Core, Hub: a.Hub, Log: a.Log,
 		TitleName: map[string]string{
+			"1639060910": "Minecraft Legends",
 			"1739375565": "Minecraft Dungeons",
 			"1805509784": "Minecraft Dungeons II",
 			"2047319603": "Minecraft",

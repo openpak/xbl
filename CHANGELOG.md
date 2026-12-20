@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add Minecraft Legends Switch (`00000000445D26CC=1639060910`, SCID `00000000-0000-0000-0000-000061b215ae`) to default `XBL_TITLES`, People title names (`"1639060910": "Minecraft Legends"`), and per-title MPSD `TitleMaxMembers` (`8` for 4v4 PvP / 4-player co-op).
 - Add Minecraft Dungeons II Switch (`00000000497C1B94=1805509784`, SCID `00000000-0000-0000-0000-00006b9de498`) to default `XBL_TITLES`, People title names (`"1805509784": "Minecraft Dungeons II"`), and NSAL entries for `vex.minecraftservices.com` and `vex-staging.minecraftservices.com` (HTTPS/WSS).
 - Add Minecraft Bedrock Switch (`00000000441CC96B=2047319603`) to default `XBL_TITLES`, People title names (`"2047319603": "Minecraft"`), and per-title MPSD `TitleMaxMembers` (`40`).
 - Add NSAL endpoints for `*.minecraft-services.net` (HTTPS/WSS), `*.realms.minecraft-services.net`, `*.realms.minecraft.net`, `*.minecraft.net`, and `b980a380.minecraft.playfabapi.com` / `*.minecraft.playfabapi.com`.
