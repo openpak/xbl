@@ -91,7 +91,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	titles := map[string]string{}
-	for k, v := range pairs(env("XBL_TITLES", "000000004426B87D=1739375565,000000004027A245=2105342780,00000000441CC96B=2047319603")) {
+	for k, v := range pairs(env("XBL_TITLES", "000000004426B87D=1739375565,00000000497C1B94=1805509784,000000004027A245=2105342780,00000000441CC96B=2047319603")) {
 		titles[strings.ToUpper(k)] = v
 	}
 	app := &App{

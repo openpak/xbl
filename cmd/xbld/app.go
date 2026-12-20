@@ -73,6 +73,7 @@ func (a *App) init() {
 	a.People = &svc.People{Dir: a.Dir, Core: a.Core, Hub: a.Hub, Log: a.Log,
 		TitleName: map[string]string{
 			"1739375565": "Minecraft Dungeons",
+			"1805509784": "Minecraft Dungeons II",
 			"2047319603": "Minecraft",
 			"2105342780": "Grounded",
 		},

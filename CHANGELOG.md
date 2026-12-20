@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add Minecraft Dungeons II Switch (`00000000497C1B94=1805509784`, SCID `00000000-0000-0000-0000-00006b9de498`) to default `XBL_TITLES`, People title names (`"1805509784": "Minecraft Dungeons II"`), and NSAL entries for `vex.minecraftservices.com` and `vex-staging.minecraftservices.com` (HTTPS/WSS).
 - Add Minecraft Bedrock Switch (`00000000441CC96B=2047319603`) to default `XBL_TITLES`, People title names (`"2047319603": "Minecraft"`), and per-title MPSD `TitleMaxMembers` (`40`).
 - Add NSAL endpoints for `*.minecraft-services.net` (HTTPS/WSS), `*.realms.minecraft-services.net`, `*.realms.minecraft.net`, `*.minecraft.net`, and `b980a380.minecraft.playfabapi.com` / `*.minecraft.playfabapi.com`.
 - Route Xbox club, media, screenshot, comment, post, reputation, avatar, and `mobile.events.data.microsoft.com` hosts cleanly.
