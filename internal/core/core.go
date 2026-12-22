@@ -37,6 +37,22 @@ const (
 // StatusActive is openpak.account.v1.AccountStatus ACTIVE.
 const StatusActive = 1
 
+// openpak.account.v1.FriendState values.
+const (
+	FriendStatePending  = 1
+	FriendStateAccepted = 2
+)
+
+// openpak.account.v1.Relationship values.
+const (
+	RelNone            = 1
+	RelPendingIncoming = 2
+	RelPendingOutgoing = 3
+	RelFriends         = 4
+	RelBlockedBySelf   = 5
+	RelBlockedByOther  = 6
+)
+
 // Error is a non-OK gRPC status.
 type Error struct {
 	Code    int
@@ -147,6 +163,57 @@ func (c *Client) GetAccount(ctx context.Context, account string) (*Account, erro
 	return &Account{ID: account, DisplayName: f.str(4), Country: f.str(5), Handle: f.str(9), Bio: f.str(10), Motto: f.str(11)}, nil
 }
 
+// ResolveHandle resolves an account handle to its account ID (NotFound -> ErrInactive).
+func (c *Client) ResolveHandle(ctx context.Context, handle string) (string, error) {
+	var req pb
+	req.str(1, handle)
+	resp, err := c.call(ctx, identityService+"ResolveHandle", req)
+	if IsCode(err, CodeNotFound) {
+		return "", ErrInactive
+	}
+	if err != nil {
+		return "", err
+	}
+	id := parseFields(resp).str(1)
+	if id == "" {
+		return "", ErrInactive
+	}
+	return id, nil
+}
+
+// ListAccounts returns a page of active accounts (account_id, display_name, country, handle).
+func (c *Client) ListAccounts(ctx context.Context, afterAccountID string, limit int) ([]Account, string, error) {
+	var req pb
+	req.str(1, afterAccountID)
+	if limit > 0 {
+		req = binary.AppendUvarint(req, 2<<3)
+		req = binary.AppendUvarint(req, uint64(limit))
+	}
+	resp, err := c.call(ctx, identityService+"ListAccounts", req)
+	if err != nil {
+		return nil, "", err
+	}
+	msgs, err := repeated(resp, 1)
+	if err != nil {
+		return nil, "", err
+	}
+	out := make([]Account, 0, len(msgs))
+	for _, m := range msgs {
+		f := parseFields(m)
+		if f.str(1) == "" {
+			continue
+		}
+		out = append(out, Account{
+			ID:          f.str(1),
+			DisplayName: f.str(2),
+			Country:     f.str(3),
+			Handle:      f.str(4),
+		})
+	}
+	next := parseFields(resp).str(2)
+	return out, next, nil
+}
+
 // Friend is one accepted friendship.
 type Friend struct {
 	AccountID   string
@@ -155,9 +222,23 @@ type Friend struct {
 
 // ListFriends returns the account's accepted friends.
 func (c *Client) ListFriends(ctx context.Context, account string) ([]Friend, error) {
+	return c.listSocialFriends(ctx, socialService+"ListFriends", account)
+}
+
+// ListOutgoingRequests returns pending friend requests sent by account.
+func (c *Client) ListOutgoingRequests(ctx context.Context, account string) ([]Friend, error) {
+	return c.listSocialFriends(ctx, socialService+"ListOutgoingRequests", account)
+}
+
+// ListIncomingRequests returns pending friend requests received by account.
+func (c *Client) ListIncomingRequests(ctx context.Context, account string) ([]Friend, error) {
+	return c.listSocialFriends(ctx, socialService+"ListIncomingRequests", account)
+}
+
+func (c *Client) listSocialFriends(ctx context.Context, method, account string) ([]Friend, error) {
 	var req pb
 	req.str(1, account)
-	resp, err := c.call(ctx, socialService+"ListFriends", req)
+	resp, err := c.call(ctx, method, req)
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +255,51 @@ func (c *Client) ListFriends(ctx context.Context, account string) ([]Friend, err
 		out = append(out, Friend{AccountID: f.str(1), DisplayName: f.str(2)})
 	}
 	return out, nil
+}
+
+// RequestFriend creates a pending friend request from requesterID to addresseeID.
+func (c *Client) RequestFriend(ctx context.Context, requesterID, addresseeID string) (int, error) {
+	var req pb
+	req.str(1, requesterID)
+	req.str(2, addresseeID)
+	resp, err := c.call(ctx, socialService+"RequestFriend", req)
+	if err != nil {
+		return 0, err
+	}
+	return int(parseFields(resp).num(2)), nil
+}
+
+// AcceptFriend accepts a pending incoming friend request.
+func (c *Client) AcceptFriend(ctx context.Context, addresseeID, requesterID string) (int, error) {
+	var req pb
+	req.str(1, addresseeID)
+	req.str(2, requesterID)
+	resp, err := c.call(ctx, socialService+"AcceptFriend", req)
+	if err != nil {
+		return 0, err
+	}
+	return int(parseFields(resp).num(1)), nil
+}
+
+// RemoveFriend removes an accepted friendship or pending request between accountID and otherID.
+func (c *Client) RemoveFriend(ctx context.Context, accountID, otherID string) error {
+	var req pb
+	req.str(1, accountID)
+	req.str(2, otherID)
+	_, err := c.call(ctx, socialService+"RemoveFriend", req)
+	return err
+}
+
+// GetRelationship returns accountID's relationship viewpoint on otherID.
+func (c *Client) GetRelationship(ctx context.Context, accountID, otherID string) (int, error) {
+	var req pb
+	req.str(1, accountID)
+	req.str(2, otherID)
+	resp, err := c.call(ctx, socialService+"GetRelationship", req)
+	if err != nil {
+		return 0, err
+	}
+	return int(parseFields(resp).num(1)), nil
 }
 
 // CanDiscover applies the core's friendship, block and active-account rules

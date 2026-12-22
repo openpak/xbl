@@ -27,6 +27,7 @@ import (
 type Caller struct {
 	Account string
 	XUID    uint64
+	Title   string
 }
 
 // Authenticator reads the caller from the upgrade request.
@@ -217,6 +218,18 @@ func (h *Hub) Online(xuid uint64) bool {
 		}
 	}
 	return false
+}
+
+// TitleFor returns the active Xbox title ID of xuid's live RTA socket, if any.
+func (h *Hub) TitleFor(xuid uint64) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, c := range h.conns {
+		if c.Caller.XUID == xuid && c.Caller.Title != "" {
+			return c.Caller.Title
+		}
+	}
+	return ""
 }
 
 // Prefix matches URIs that start with p, case-insensitively.

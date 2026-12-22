@@ -29,6 +29,7 @@ func (a *App) Erase(ctx context.Context, account string) (int, error) {
 	}
 	if a.People != nil {
 		n += a.People.ErasePresence(x)
+		n += a.People.ClearActivitiesForXUID(x)
 	}
 	if a.MSA != nil {
 		n += a.MSA.EraseAccount(account)

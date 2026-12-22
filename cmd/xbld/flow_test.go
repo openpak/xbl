@@ -23,6 +23,8 @@ import (
 type fakeCore struct {
 	accounts map[string]*core.Account
 	friends  map[string][]string
+	pending  map[string]map[string]bool // requester -> addressee -> true
+	blocked  map[string]map[string]bool // blocker -> blocked -> true
 }
 
 func (f *fakeCore) VerifyPassword(ctx context.Context, email, password string) (*core.Verified, error) {
@@ -45,12 +47,109 @@ func (f *fakeCore) GetAccount(ctx context.Context, account string) (*core.Accoun
 	return nil, core.ErrInactive
 }
 
+func (f *fakeCore) ResolveHandle(ctx context.Context, handle string) (string, error) {
+	for _, a := range f.accounts {
+		if a.Handle != "" && strings.EqualFold(a.Handle, handle) {
+			return a.ID, nil
+		}
+	}
+	return "", core.ErrInactive
+}
+
+func (f *fakeCore) ListAccounts(ctx context.Context, afterAccountID string, limit int) ([]core.Account, string, error) {
+	out := make([]core.Account, 0, len(f.accounts))
+	for _, a := range f.accounts {
+		out = append(out, *a)
+	}
+	return out, "", nil
+}
+
 func (f *fakeCore) ListFriends(ctx context.Context, account string) ([]core.Friend, error) {
 	var out []core.Friend
 	for _, id := range f.friends[account] {
 		out = append(out, core.Friend{AccountID: id, DisplayName: f.accounts[id].DisplayName})
 	}
 	return out, nil
+}
+
+func (f *fakeCore) ListOutgoingRequests(ctx context.Context, account string) ([]core.Friend, error) {
+	var out []core.Friend
+	for id := range f.pending[account] {
+		if a := f.accounts[id]; a != nil {
+			out = append(out, core.Friend{AccountID: id, DisplayName: a.DisplayName})
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeCore) GetRelationship(ctx context.Context, accountID, otherID string) (int, error) {
+	if f.blocked[accountID][otherID] {
+		return core.RelBlockedBySelf, nil
+	}
+	if f.blocked[otherID][accountID] {
+		return core.RelBlockedByOther, nil
+	}
+	for _, id := range f.friends[accountID] {
+		if id == otherID {
+			return core.RelFriends, nil
+		}
+	}
+	if f.pending[accountID][otherID] {
+		return core.RelPendingOutgoing, nil
+	}
+	if f.pending[otherID][accountID] {
+		return core.RelPendingIncoming, nil
+	}
+	return core.RelNone, nil
+}
+
+func (f *fakeCore) RequestFriend(ctx context.Context, requesterID, addresseeID string) (int, error) {
+	if f.blocked[requesterID][addresseeID] || f.blocked[addresseeID][requesterID] {
+		return 0, &core.Error{Code: core.CodeFailedPrecond, Message: "blocked"}
+	}
+	for _, id := range f.friends[requesterID] {
+		if id == addresseeID {
+			return core.FriendStateAccepted, nil
+		}
+	}
+	if f.pending[addresseeID][requesterID] {
+		return 0, &core.Error{Code: core.CodeFailedPrecond, Message: "reverse pending"}
+	}
+	if f.pending == nil {
+		f.pending = map[string]map[string]bool{}
+	}
+	if f.pending[requesterID] == nil {
+		f.pending[requesterID] = map[string]bool{}
+	}
+	f.pending[requesterID][addresseeID] = true
+	return core.FriendStatePending, nil
+}
+
+func (f *fakeCore) AcceptFriend(ctx context.Context, addresseeID, requesterID string) (int, error) {
+	if !f.pending[requesterID][addresseeID] {
+		return 0, &core.Error{Code: core.CodeFailedPrecond, Message: "not pending"}
+	}
+	delete(f.pending[requesterID], addresseeID)
+	f.friends[requesterID] = append(f.friends[requesterID], addresseeID)
+	f.friends[addresseeID] = append(f.friends[addresseeID], requesterID)
+	return core.FriendStateAccepted, nil
+}
+
+func (f *fakeCore) RemoveFriend(ctx context.Context, accountID, otherID string) error {
+	delete(f.pending[accountID], otherID)
+	delete(f.pending[otherID], accountID)
+	drop := func(list []string, target string) []string {
+		out := list[:0]
+		for _, id := range list {
+			if id != target {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	f.friends[accountID] = drop(f.friends[accountID], otherID)
+	f.friends[otherID] = drop(f.friends[otherID], accountID)
+	return nil
 }
 
 func (f *fakeCore) CanDiscover(ctx context.Context, account, other string) (bool, error) {
@@ -77,6 +176,8 @@ func newFake() *fakeCore {
 			"acct-bob":   {ID: "acct-bob", DisplayName: "Bob", Handle: "bob", Country: "GB"},
 		},
 		friends: map[string][]string{"acct-alice": {"acct-bob"}, "acct-bob": {"acct-alice"}},
+		pending: map[string]map[string]bool{},
+		blocked: map[string]map[string]bool{},
 	}
 }
 
@@ -97,7 +198,7 @@ func newEnv(t *testing.T) *testEnv {
 	}
 	app := &App{Log: log, Tokens: tok, Dir: dir, Core: fc,
 		MSA:  msa.New(fc, tok, log, "https://openpak.org/link"),
-		Auth: &xauth.Service{Tokens: tok, Dir: dir, Log: log, Titles: map[string]string{"000000004426B87D": "1739375565"}, DefaultTitle: "1739375565"},
+		Auth: &xauth.Service{Tokens: tok, Dir: dir, Log: log, Titles: map[string]string{"000000004426B87D": "1739551181", "00000000497C1B94": "1805509784"}, DefaultTitle: "1739551181"},
 	}
 	app.init()
 	srv := httptest.NewServer(app)
@@ -184,7 +285,7 @@ func TestSignInChain(t *testing.T) {
 	e := newEnv(t)
 	authz, sisu := e.signIn("alice")
 	tt := sisu["TitleToken"].(map[string]any)["DisplayClaims"].(map[string]any)["xti"].(map[string]any)
-	if tt["tid"] != "1739375565" {
+	if tt["tid"] != "1739551181" {
 		t.Fatalf("title id %v", tt["tid"])
 	}
 	xui := sisu["AuthorizationToken"].(map[string]any)["DisplayClaims"].(map[string]any)["xui"].([]any)[0].(map[string]any)

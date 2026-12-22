@@ -92,7 +92,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	titles := map[string]string{}
-	for k, v := range pairs(env("XBL_TITLES", "000000004426B87D=1739375565,00000000497C1B94=1805509784,000000004027A245=2105342780,00000000441CC96B=2047319603,00000000445D26CC=1639060910")) {
+	for k, v := range pairs(env("XBL_TITLES", "000000004426B87D=1739551181,00000000497C1B94=1805509784,000000004027A245=2105342780,00000000441CC96B=2047319603,00000000445D26CC=1639060910")) {
 		titles[strings.ToUpper(k)] = v
 	}
 	var achClient *ach.Client
@@ -111,7 +111,7 @@ func run(log *slog.Logger) error {
 		Core:   cc,
 		Ach:    achClient,
 		MSA:    msa.New(cc, tokens, log, env("XBL_LINK_URL", "https://openpak.org/link")),
-		Auth:   &xauth.Service{Tokens: tokens, Dir: dir, Log: log, Titles: titles, DefaultTitle: env("XBL_DEFAULT_TITLE", "1739375565")},
+		Auth:   &xauth.Service{Tokens: tokens, Dir: dir, Log: log, Titles: titles, DefaultTitle: env("XBL_DEFAULT_TITLE", "1739551181")},
 	}
 	app.MSA.LinkRedirect = os.Getenv("XBL_LINK_REDIRECT")
 	app.init()

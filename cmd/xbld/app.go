@@ -51,7 +51,7 @@ func (a *App) init() {
 		if err != nil {
 			return nil, err
 		}
-		return &rta.Caller{Account: c.Account, XUID: c.XUID}, nil
+		return &rta.Caller{Account: c.Account, XUID: c.XUID, Title: c.Title}, nil
 	}}
 	a.MPSD = &mpsd.Service{Dir: a.Dir, Hub: a.Hub, Log: a.Log, MaxMembers: 4,
 		TitleMaxMembers: map[string]int{"2047319603": 40, "1639060910": 8},
@@ -75,6 +75,7 @@ func (a *App) init() {
 		TitleName: map[string]string{
 			"1639060910": "Minecraft Legends",
 			"1739375565": "Minecraft Dungeons",
+			"1739551181": "Minecraft Dungeons",
 			"1805509784": "Minecraft Dungeons II",
 			"2047319603": "Minecraft",
 			"2105342780": "Grounded",
@@ -96,7 +97,12 @@ func (a *App) init() {
 		},
 		a.People.PresenceResource,
 	}
-	a.Hub.OnClose = func(c *rta.Conn) { a.MPSD.ConnectionClosed(c.ID) }
+	a.Hub.OnClose = func(c *rta.Conn) {
+		a.MPSD.ConnectionClosed(c.ID)
+		if !a.Hub.Online(c.Caller.XUID) {
+			a.People.ClearActivitiesForXUID(c.Caller.XUID)
+		}
+	}
 	p := a.People
 	a.hosts = map[string]http.Handler{
 		"rta.xboxlive.com":                 a.Hub,
@@ -113,7 +119,7 @@ func (a *App) init() {
 		"achievements.xboxlive.com":        http.HandlerFunc(p.Achievements),
 		"titlestorage.xboxlive.com":        http.HandlerFunc(p.Empty),
 		"client-strings.xboxlive.com":      http.HandlerFunc(p.Empty),
-		"multiplayeractivity.xboxlive.com": http.HandlerFunc(p.Empty),
+		"multiplayeractivity.xboxlive.com": http.HandlerFunc(p.MultiplayerActivity),
 		"leaderboards.xboxlive.com":        http.HandlerFunc(p.Empty),
 		"clubhub.xboxlive.com":             http.HandlerFunc(p.Empty),
 		"clubaccounts.xboxlive.com":        http.HandlerFunc(p.Empty),

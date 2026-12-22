@@ -154,21 +154,81 @@ func (d *Directory) ByXUID(ctx context.Context, xuid uint64) (*User, error) {
 	return d.ByAccount(ctx, acct)
 }
 
-// ByGamertag resolves a gamertag among the identities seen so far.
+type handleResolver interface {
+	ResolveHandle(ctx context.Context, handle string) (string, error)
+}
+
+type accountLister interface {
+	ListAccounts(ctx context.Context, afterAccountID string, limit int) ([]core.Account, string, error)
+}
+
+// ByGamertag resolves a gamertag (OpenPak handle, display name, or modern
+// gamertag) from the local cache first, then via the account core's
+// ResolveHandle and bounded ListAccounts directory scan so friends who have
+// not signed into xbl since the last restart can still be found by nickname.
 func (d *Directory) ByGamertag(ctx context.Context, tag string) (*User, error) {
+	tag = strings.TrimSpace(tag)
+	if tag == "" {
+		return nil, ErrUnknown
+	}
+	candidates := []string{tag}
+	if base, _, ok := strings.Cut(tag, "#"); ok {
+		if base = strings.TrimSpace(base); base != "" {
+			candidates = append(candidates, base)
+		}
+	}
+
 	d.mu.Lock()
 	var acct string
-	for a, c := range d.cache {
-		if strings.EqualFold(c.u.Gamertag, tag) {
-			acct = a
+	for _, cand := range candidates {
+		for a, c := range d.cache {
+			if strings.EqualFold(c.u.Gamertag, cand) {
+				acct = a
+				break
+			}
+		}
+		if acct != "" {
 			break
 		}
 	}
 	d.mu.Unlock()
-	if acct == "" {
-		return nil, ErrUnknown
+	if acct != "" {
+		return d.ByAccount(ctx, acct)
 	}
-	return d.ByAccount(ctx, acct)
+
+	if hr, ok := d.core.(handleResolver); ok {
+		for _, cand := range candidates {
+			if id, err := hr.ResolveHandle(ctx, cand); err == nil && id != "" {
+				return d.ByAccount(ctx, id)
+			}
+		}
+	}
+
+	if al, ok := d.core.(accountLister); ok {
+		after := ""
+		for page := 0; page < 20; page++ {
+			accts, next, err := al.ListAccounts(ctx, after, 500)
+			if err != nil {
+				break
+			}
+			for i := range accts {
+				a := &accts[i]
+				gt := Gamertag(a)
+				for _, cand := range candidates {
+					if strings.EqualFold(gt, cand) ||
+						(a.Handle != "" && strings.EqualFold(strings.TrimSpace(a.Handle), cand)) ||
+						(a.DisplayName != "" && strings.EqualFold(strings.TrimSpace(a.DisplayName), cand)) {
+						return d.ByAccount(ctx, a.ID)
+					}
+				}
+			}
+			if next == "" || len(accts) == 0 {
+				break
+			}
+			after = next
+		}
+	}
+	return nil, ErrUnknown
 }
 
 // Flush writes the XUIDs learned since the last successful flush.

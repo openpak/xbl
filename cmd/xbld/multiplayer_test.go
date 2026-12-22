@@ -105,7 +105,7 @@ func TestLobbyInviteJoin(t *testing.T) {
 	rb := e.dialRTA(bob)
 	rb.send([]any{1, 1, "https://sessiondirectory.xboxlive.com/connections/"})
 	connB := rb.recv(t)[4].(map[string]any)["ConnectionId"].(string)
-	rb.send([]any{1, 2, "https://notify.xboxlive.com/users/xuid(123)/deviceId/current/titleId/1739375565"})
+	rb.send([]any{1, 2, "https://notify.xboxlive.com/users/xuid(123)/deviceId/current/titleId/1739551181"})
 	if r := rb.recv(t); r[3].(float64) == 1 {
 		t.Fatalf("subscription ids must differ: %v", r)
 	}
@@ -152,7 +152,7 @@ func TestLobbyInviteJoin(t *testing.T) {
 	st, inv := e.jsonDo("POST", "sessiondirectory.xboxlive.com", "/handles", map[string]any{
 		"type": "invite", "version": 1, "invitedXuid": bx,
 		"sessionRef":       map[string]any{"scid": scid, "templateName": "LobbySession", "name": "abc-123"},
-		"inviteAttributes": map[string]any{"titleId": "1739375565"}}, hdr(alice))
+		"inviteAttributes": map[string]any{"titleId": "1739551181"}}, hdr(alice))
 	if st != 201 || inv["id"] == nil {
 		t.Fatalf("invite: %d %v", st, inv)
 	}

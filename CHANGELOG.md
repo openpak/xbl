@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix Minecraft Dungeons Switch Xbox Title ID (`000000004426B87D=1739551181` / `0x67ACC3CD`, matching SCID `00000000-0000-0000-0000-000067acc3cd` and the in-game Friends presence filter; keep `1739375565` in `TitleName` for compatibility).
+- Implement `PUT`/`DELETE` `social.xboxlive.com/users/{who}/people/gt(<gamertag>)` and `/people/xuid(<xuid>)` backed by account core (`ResolveHandle`, `ListAccounts`, `RequestFriend`, `AcceptFriend`, `RemoveFriend`, `GetRelationship`, `ListOutgoingRequests`) with RTA `http://social.xboxlive.com/users/xuid(...)/friends` change notifications so players can add and remove friends by nickname in-game.
+- Support PeopleHub `/people/friends` (Minecraft Dungeons II / XSAPI v4+), `/people/xuids(...)`, `/people/search?q=`, `/people/recommendations`, `isFriend` field, and RTA title presence fallback.
+- Implement `multiplayeractivity.xboxlive.com` (`PUT`/`DELETE /titles/{titleId}/users/{xuid}/activities`, `POST /titles/{titleId}/activities/query`, `POST /titles/{titleId}/invites` over RTA `notificationData`, `/recentplayers`, disconnect & erasure cleanup) for Minecraft Dungeons II and XSAPI MPA titles.
 - Add Minecraft Legends Switch (`00000000445D26CC=1639060910`, SCID `00000000-0000-0000-0000-000061b215ae`) to default `XBL_TITLES`, People title names (`"1639060910": "Minecraft Legends"`), and per-title MPSD `TitleMaxMembers` (`8` for 4v4 PvP / 4-player co-op).
 - Add Minecraft Dungeons II Switch (`00000000497C1B94=1805509784`, SCID `00000000-0000-0000-0000-00006b9de498`) to default `XBL_TITLES`, People title names (`"1805509784": "Minecraft Dungeons II"`), and NSAL entries for `vex.minecraftservices.com` and `vex-staging.minecraftservices.com` (HTTPS/WSS).
 - Add Minecraft Bedrock Switch (`00000000441CC96B=2047319603`) to default `XBL_TITLES`, People title names (`"2047319603": "Minecraft"`), and per-title MPSD `TitleMaxMembers` (`40`).

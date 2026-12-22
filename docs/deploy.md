@@ -28,7 +28,7 @@
 | `XBL_ACHIEVEMENTS_KEY` | `ACHIEVEMENTS_INTERNAL_KEY` | achievements core internal key (`x-internal-key` metadata) |
 | `XBL_LINK_URL` | `https://openpak.org/link` | shown to the console as the verification URI |
 | `XBL_LINK_REDIRECT` | unset | set (e.g. `https://openpak.org/link`): the public `/link` form becomes a 302 to that page with `?code=`; the website signs the person in and approves through the private API |
-| `XBL_TITLES` | `000000004426B87D=1739375565,00000000497C1B94=1805509784,000000004027A245=2105342780,00000000441CC96B=2047319603,00000000445D26CC=1639060910` | MSA client id to Xbox title id (Minecraft Dungeons, Minecraft Dungeons II, Grounded, Minecraft Bedrock, Minecraft Legends) |
+| `XBL_TITLES` | `000000004426B87D=1739551181,00000000497C1B94=1805509784,000000004027A245=2105342780,00000000441CC96B=2047319603,00000000445D26CC=1639060910` | MSA client id to Xbox title id (Minecraft Dungeons, Minecraft Dungeons II, Grounded, Minecraft Bedrock, Minecraft Legends) |
 | `XBL_OBSERVE_BODIES` | unset | `1` logs request/response bodies with credentials redacted (test accounts only) |
 
 ## Build and test
@@ -46,5 +46,5 @@ An example quadlet is in [deploy/openpak-xbl.container](../deploy/openpak-xbl.co
 `DELETE /internal/accounts/{account_id}/data` with `Authorization: Bearer <ACCOUNT_ERASE_KEY>` on the internal listener
 (`http://openpak-xbl:23513`, never published; not served when `ACCOUNT_ERASE_KEY` is unset or `XBL_INTERNAL_ADDR=off`).
 Reply `{"service":"xbl","rows":N}`. Erased: the `xbl.xuid_map` row(s) of the account, the in-memory XUID map and identity
-cache, presence, MPSD memberships and handles, pending device-code grants, open RTA sockets. Kept: nothing. Tokens are
+cache, presence, MPSD memberships and handles, MPA activities, pending device-code grants, open RTA sockets. Kept: nothing. Tokens are
 stateless and signed; they stop working because the core refuses the account.
