@@ -20,7 +20,8 @@ OpenPak's Xbox Network Server.
 | `sessiondirectory.xboxlive.com`, `rta.xboxlive.com` | MPSD sessions and the Real-Time Activity websocket |
 | `title.mgt.xboxlive.com`, `profile.xboxlive.com`, `images-eds.xboxlive.com` | NSAL documents, profile settings, gamerpics |
 | `notify.xboxlive.com` | notification endpoint registration |
-| `privacy`, `userstats`, `achievements`, `client-strings`, `multiplayeractivity` | permissive or empty answers |
+| `achievements.xboxlive.com` | XSAPI v2 achievements reads and Title-Managed progress updates (backed by `achievements` core) |
+| `privacy`, `userstats`, `client-strings`, `multiplayeractivity` | permissive or empty answers |
 | `vortex-events.xboxlive.com`, `*.data.microsoft.com`, `self.events.data.microsoft.com` | telemetry, accepted and dropped |
 
 The full host table is in [protocol.md](docs/protocol.md).

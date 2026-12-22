@@ -18,6 +18,7 @@ Volume=%h/openpak/deploy/certs/xbl.key:/app/tls/xbl.key:ro
 EnvironmentFile=%h/openpak/deploy/.env
 Environment=XBL_HTTP_ADDR=:23510 XBL_TLS_ADDR=:23511 XBL_HEALTH_ADDR=:23512 XBL_INTERNAL_ADDR=:23513 XBL_STATE_DIR=/app/state
 Environment=XBL_CORE_URL=http://openpak-account:20001
+Environment=XBL_ACHIEVEMENTS_ADDR=openpak-achievements:20221
 Environment=XBL_LINK_URL=https://openpak.org/link
 Environment=XBL_LEGACY=login.live.com=openpak-x360-xuacs:10443,profile.xboxlive.com=openpak-x360-profile:10442,progress.xboxlive.com=openpak-x360-progress:10441
 HealthCmd=["/xbld","healthcheck"]

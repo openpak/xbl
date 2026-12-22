@@ -33,6 +33,7 @@ type App struct {
 	Tokens *token.Signer
 	Dir    *ident.Directory
 	Core   Core
+	Ach    svc.Achievements
 	MSA    *msa.Service
 	Auth   *xauth.Service
 
@@ -70,7 +71,7 @@ func (a *App) init() {
 			return ids, err
 		},
 	}
-	a.People = &svc.People{Dir: a.Dir, Core: a.Core, Hub: a.Hub, Log: a.Log,
+	a.People = &svc.People{Dir: a.Dir, Core: a.Core, Ach: a.Ach, Hub: a.Hub, Log: a.Log,
 		TitleName: map[string]string{
 			"1639060910": "Minecraft Legends",
 			"1739375565": "Minecraft Dungeons",
@@ -109,7 +110,7 @@ func (a *App) init() {
 		"images-eds.xboxlive.com":          http.HandlerFunc(p.Image),
 		"userstats.xboxlive.com":           http.HandlerFunc(p.Empty),
 		"statswrite.xboxlive.com":          http.HandlerFunc(p.Empty),
-		"achievements.xboxlive.com":        http.HandlerFunc(p.Empty),
+		"achievements.xboxlive.com":        http.HandlerFunc(p.Achievements),
 		"titlestorage.xboxlive.com":        http.HandlerFunc(p.Empty),
 		"client-strings.xboxlive.com":      http.HandlerFunc(p.Empty),
 		"multiplayeractivity.xboxlive.com": http.HandlerFunc(p.Empty),

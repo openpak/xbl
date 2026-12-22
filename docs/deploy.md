@@ -24,6 +24,8 @@
 | `XBL_DATABASE_URL` | required | Postgres DSN (schema `xbl` of the `xbox` database); holds the XUID map |
 | `XBL_CORE_URL` | `http://openpak-account:20001` | account core gRPC |
 | `XBL_CORE_KEY` | `CORE_INTERNAL_KEY` | account core internal key |
+| `XBL_ACHIEVEMENTS_ADDR` | unset | optional achievements core gRPC address (`openpak-achievements:20221`) for `achievements.xboxlive.com` and profile Gamerscore |
+| `XBL_ACHIEVEMENTS_KEY` | `ACHIEVEMENTS_INTERNAL_KEY` | achievements core internal key (`x-internal-key` metadata) |
 | `XBL_LINK_URL` | `https://openpak.org/link` | shown to the console as the verification URI |
 | `XBL_LINK_REDIRECT` | unset | set (e.g. `https://openpak.org/link`): the public `/link` form becomes a 302 to that page with `?code=`; the website signs the person in and approves through the private API |
 | `XBL_TITLES` | `000000004426B87D=1739375565,00000000497C1B94=1805509784,000000004027A245=2105342780,00000000441CC96B=2047319603,00000000445D26CC=1639060910` | MSA client id to Xbox title id (Minecraft Dungeons, Minecraft Dungeons II, Grounded, Minecraft Bedrock, Minecraft Legends) |

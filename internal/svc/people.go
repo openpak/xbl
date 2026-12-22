@@ -49,10 +49,12 @@ type People struct {
 	Auth      func(r *http.Request) (*Caller, error)
 	Dir       Directory
 	Core      Core
+	Ach       Achievements
 	Hub       *rta.Hub
 	Log       *slog.Logger
 	TitleName map[string]string // title id -> display name
 	ImageHost string            // e.g. https://images-eds.xboxlive.com
+	Now       func() time.Time
 
 	mu       sync.Mutex
 	presence map[uint64]*presenceRec
@@ -123,13 +125,15 @@ func (p *People) picURL(u *ident.User) string {
 
 // ---- profile.xboxlive.com ----
 
-func (p *People) setting(u *ident.User, id string) (string, bool) {
+func (p *People) setting(ctx context.Context, u *ident.User, id string) (string, bool) {
 	switch id {
 	case "Gamertag", "ModernGamertag", "UniqueModernGamertag", "GameDisplayName", "AppDisplayName":
 		return u.Gamertag, true
 	case "ModernGamertagSuffix", "RealName", "Watermarks", "PreferredColor", "SpeechAccessibility":
 		return "", true
-	case "Gamerscore", "TenureLevel":
+	case "Gamerscore":
+		return p.gamerscore(ctx, u.AccountID), true
+	case "TenureLevel":
 		return "0", true
 	case "GameDisplayPicRaw", "AppDisplayPicRaw", "PublicGamerpic":
 		return p.picURL(u), true
@@ -145,10 +149,10 @@ func (p *People) setting(u *ident.User, id string) (string, bool) {
 	return "", false
 }
 
-func (p *People) profileUser(u *ident.User, settings []string) map[string]any {
+func (p *People) profileUser(ctx context.Context, u *ident.User, settings []string) map[string]any {
 	ss := []any{}
 	for _, id := range settings {
-		if v, ok := p.setting(u, id); ok {
+		if v, ok := p.setting(ctx, u, id); ok {
 			ss = append(ss, map[string]any{"id": id, "value": v})
 		}
 	}
@@ -183,7 +187,7 @@ func (p *People) Profile(w http.ResponseWriter, r *http.Request) {
 				u, err = p.Dir.ByXUID(ctx, x)
 			}
 			if err == nil {
-				users = append(users, p.profileUser(u, req.Settings))
+				users = append(users, p.profileUser(ctx, u, req.Settings))
 			}
 		}
 		p.write(w, http.StatusOK, map[string]any{"profileUsers": users})
@@ -197,11 +201,11 @@ func (p *People) Profile(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case rest == "/profile/settings":
-		p.write(w, http.StatusOK, map[string]any{"profileUsers": []any{p.profileUser(u, settings)}})
+		p.write(w, http.StatusOK, map[string]any{"profileUsers": []any{p.profileUser(ctx, u, settings)}})
 	case strings.HasPrefix(rest, "/profile/settings/people/"):
 		users := []any{}
 		for _, f := range p.friends(ctx, u.AccountID) {
-			users = append(users, p.profileUser(f, settings))
+			users = append(users, p.profileUser(ctx, f, settings))
 		}
 		p.write(w, http.StatusOK, map[string]any{"profileUsers": users})
 	default:
@@ -509,7 +513,7 @@ func (p *People) PeopleHub(w http.ResponseWriter, r *http.Request) {
 			"xuid": f.XUIDString(), "isFavorite": false, "isFollowingCaller": true, "isFollowedByCaller": true,
 			"isIdentityShared": false, "displayName": f.Gamertag, "realName": "", "displayPicRaw": p.picURL(f),
 			"showUserAsAvatar": "0", "gamertag": f.Gamertag, "modernGamertag": f.Gamertag, "modernGamertagSuffix": "",
-			"uniqueModernGamertag": f.Gamertag, "gamerScore": "0", "xboxOneRep": "GoodPlayer", "useAvatar": false,
+			"uniqueModernGamertag": f.Gamertag, "gamerScore": p.gamerscore(ctx, f.AccountID), "xboxOneRep": "GoodPlayer", "useAvatar": false,
 			"presenceState": state, "presenceText": text, "presenceDetails": details,
 			"titleHistory":   map[string]any{"LastTimePlayed": nil},
 			"preferredColor": map[string]any{"primaryColor": "107c10", "secondaryColor": "102b14", "tertiaryColor": "155715"},

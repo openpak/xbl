@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/openpak/xbl/internal/ach"
 	"github.com/openpak/xbl/internal/core"
 	"github.com/openpak/xbl/internal/front"
 	"github.com/openpak/xbl/internal/ident"
@@ -94,11 +95,21 @@ func run(log *slog.Logger) error {
 	for k, v := range pairs(env("XBL_TITLES", "000000004426B87D=1739375565,00000000497C1B94=1805509784,000000004027A245=2105342780,00000000441CC96B=2047319603,00000000445D26CC=1639060910")) {
 		titles[strings.ToUpper(k)] = v
 	}
+	var achClient *ach.Client
+	if achAddr := os.Getenv("XBL_ACHIEVEMENTS_ADDR"); achAddr != "" {
+		achKey := env("XBL_ACHIEVEMENTS_KEY", os.Getenv("ACHIEVEMENTS_INTERNAL_KEY"))
+		achClient, err = ach.New(achAddr, achKey, nil)
+		if err != nil {
+			return err
+		}
+		log.Info("achievements core enabled", "addr", achAddr)
+	}
 	app := &App{
 		Log:    log,
 		Tokens: tokens,
 		Dir:    dir,
 		Core:   cc,
+		Ach:    achClient,
 		MSA:    msa.New(cc, tokens, log, env("XBL_LINK_URL", "https://openpak.org/link")),
 		Auth:   &xauth.Service{Tokens: tokens, Dir: dir, Log: log, Titles: titles, DefaultTitle: env("XBL_DEFAULT_TITLE", "1739375565")},
 	}
