@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/openpak/xbl/internal/ident"
@@ -47,6 +48,67 @@ type Service struct {
 	// the title id SISU returns against its own configuration.
 	Titles       map[string]string
 	DefaultTitle string
+
+	sessMu   sync.Mutex
+	sessions map[string]sisuSession
+}
+
+type sisuSession struct {
+	titleID string
+	exp     time.Time
+}
+
+const sisuSessionTTL = 30 * time.Minute
+
+func validTitleID(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	v, err := strconv.ParseUint(s, 10, 32)
+	if err != nil || v == 0 {
+		return ""
+	}
+	return strconv.FormatUint(v, 10)
+}
+
+func (s *Service) recordSession(sid, tid string) {
+	if sid == "" || tid == "" {
+		return
+	}
+	now := time.Now()
+	s.sessMu.Lock()
+	defer s.sessMu.Unlock()
+	if s.sessions == nil {
+		s.sessions = map[string]sisuSession{}
+	}
+	for k, v := range s.sessions {
+		if now.After(v.exp) {
+			delete(s.sessions, k)
+		}
+	}
+	if len(s.sessions) >= 4096 {
+		return
+	}
+	s.sessions[sid] = sisuSession{titleID: tid, exp: now.Add(sisuSessionTTL)}
+}
+
+func (s *Service) sessionTitle(sid string) string {
+	if sid == "" {
+		return ""
+	}
+	now := time.Now()
+	s.sessMu.Lock()
+	defer s.sessMu.Unlock()
+	v, ok := s.sessions[sid]
+	if !ok {
+		return ""
+	}
+	if now.After(v.exp) {
+		delete(s.sessions, sid)
+		return ""
+	}
+	return v.titleID
 }
 
 // ServeHTTP routes by host and path.
@@ -233,9 +295,15 @@ func (s *Service) sisuAuthenticate(w http.ResponseWriter, r *http.Request) {
 			q.Set(k, v)
 		}
 	}
+	tid := validTitleID(req.TitleId)
+	if tid != "" {
+		s.recordSession(sid, tid)
+	} else {
+		tid = s.titleFor(req.AppId)
+	}
 	msaRedirect := "https://login.live.com/oauth20_authorize.srf?" + q.Encode()
 	w.Header().Set("X-SessionId", sid)
-	s.Log.Info("sisu authenticate", "app", req.AppId, "title", s.titleFor(req.AppId), "sandbox", req.Sandbox)
+	s.Log.Info("sisu authenticate", "app", req.AppId, "title", tid, "sandbox", req.Sandbox)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"MsaOauthRedirect":     msaRedirect,
 		"MsaRequestParameters": map[string]string{},
@@ -284,7 +352,10 @@ func (s *Service) sisu(w http.ResponseWriter, r *http.Request) {
 		unauthorized(w, 2148916233)
 		return
 	}
-	tid := s.titleFor(req.AppId)
+	tid := s.sessionTitle(req.SessionId)
+	if tid == "" {
+		tid = s.titleFor(req.AppId)
+	}
 	rp := req.RelyingParty
 	if rp == "" {
 		rp = "http://xboxlive.com"

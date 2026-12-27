@@ -198,7 +198,7 @@ func newEnv(t *testing.T) *testEnv {
 	}
 	app := &App{Log: log, Tokens: tok, Dir: dir, Core: fc,
 		MSA:  msa.New(fc, tok, log, "https://openpak.org/link"),
-		Auth: &xauth.Service{Tokens: tok, Dir: dir, Log: log, Titles: map[string]string{"000000004426B87D": "1739551181", "00000000497C1B94": "1805509784"}, DefaultTitle: "1739551181"},
+		Auth: &xauth.Service{Tokens: tok, Dir: dir, Log: log, Titles: map[string]string{"000000004426B87D": "1739375565", "00000000497C1B94": "1805509784"}, DefaultTitle: "1739375565"},
 	}
 	app.init()
 	srv := httptest.NewServer(app)
@@ -285,7 +285,7 @@ func TestSignInChain(t *testing.T) {
 	e := newEnv(t)
 	authz, sisu := e.signIn("alice")
 	tt := sisu["TitleToken"].(map[string]any)["DisplayClaims"].(map[string]any)["xti"].(map[string]any)
-	if tt["tid"] != "1739551181" {
+	if tt["tid"] != "1739375565" {
 		t.Fatalf("title id %v", tt["tid"])
 	}
 	xui := sisu["AuthorizationToken"].(map[string]any)["DisplayClaims"].(map[string]any)["xui"].([]any)[0].(map[string]any)

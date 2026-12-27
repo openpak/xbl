@@ -50,7 +50,7 @@ func (e *testEnv) signInApp(user, appID string) (string, map[string]any) {
 }
 
 // TestMCD1EndToEndFriendsAndSessions verifies the full Minecraft Dungeons 1
-// (Switch v1.17.0.0, TitleId 1739551181 / 0x67ACC3CD, SCID 00000000-0000-0000-0000-000067acc3cd)
+// (Switch v1.17.0.0, TitleId 1739375565 / 0x67ACC3CD, SCID 00000000-0000-0000-0000-000067acc3cd)
 // flow: adding a friend by nickname (gamertag/display name) even when that
 // player has never logged into xbl, mutual friend promotion, title-matched
 // presence, MPSD lobby creation, friend FindLobbies discovery, join, and remove.
@@ -63,8 +63,8 @@ func TestMCD1EndToEndFriendsAndSessions(t *testing.T) {
 
 	aliceAuth, aliceSisu := e.signInApp("alice", "000000004426B87D")
 	tt := aliceSisu["TitleToken"].(map[string]any)["DisplayClaims"].(map[string]any)["xti"].(map[string]any)
-	if tt["tid"] != "1739551181" {
-		t.Fatalf("MCD1 Switch TitleId must be 1739551181 (0x67ACC3CD), got %v", tt["tid"])
+	if tt["tid"] != "1739375565" {
+		t.Fatalf("MCD1 Switch TitleId must be 1739375565 (0x67ACC3CD), got %v", tt["tid"])
 	}
 	aliceXUID := ident.XUIDForString("acct-alice")
 	charlieXUID := ident.XUIDForString("acct-charlie")
@@ -168,7 +168,7 @@ func TestMCD1EndToEndFriendsAndSessions(t *testing.T) {
 		t.Fatalf("set activity: %d", st)
 	}
 
-	// Charlie sees Alice playing TitleId 1739551181 (Minecraft Dungeons) in PeopleHub.
+	// Charlie sees Alice playing TitleId 1739375565 (Minecraft Dungeons) in PeopleHub.
 	st, phC := e.jsonDo("GET", "peoplehub.xboxlive.com", "/users/xuid("+charlieXUID+")/people/social/decoration/presenceDetail", nil, map[string]string{"Authorization": charlieAuth})
 	if st != 200 || len(phC["people"].([]any)) != 1 {
 		t.Fatalf("charlie peoplehub: %d %v", st, phC)
@@ -178,8 +178,8 @@ func TestMCD1EndToEndFriendsAndSessions(t *testing.T) {
 		t.Fatalf("charlie sees wrong alice presence: %v", aliceEntry)
 	}
 	pd := aliceEntry["presenceDetails"].([]any)[0].(map[string]any)
-	if pd["TitleId"] != "1739551181" {
-		t.Fatalf("expected TitleId 1739551181, got %v", pd["TitleId"])
+	if pd["TitleId"] != "1739375565" {
+		t.Fatalf("expected TitleId 1739375565, got %v", pd["TitleId"])
 	}
 
 	// Charlie runs [FindLobbies] XblMultiplayerGetActivitiesForSocialGroupAsync ("People") and finds Alice's session!
@@ -195,7 +195,7 @@ func TestMCD1EndToEndFriendsAndSessions(t *testing.T) {
 		t.Fatalf("expected 1 joinable lobby, got %v", results)
 	}
 	res0 := results[0].(map[string]any)
-	if res0["titleId"] != "1739551181" || res0["ownerXuid"] != aliceXUID {
+	if res0["titleId"] != "1739375565" || res0["ownerXuid"] != aliceXUID {
 		t.Fatalf("unexpected activity handle: %v", res0)
 	}
 

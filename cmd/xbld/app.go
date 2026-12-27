@@ -75,7 +75,6 @@ func (a *App) init() {
 		TitleName: map[string]string{
 			"1639060910": "Minecraft Legends",
 			"1739375565": "Minecraft Dungeons",
-			"1739551181": "Minecraft Dungeons",
 			"1805509784": "Minecraft Dungeons II",
 			"2047319603": "Minecraft",
 			"2105342780": "Grounded",

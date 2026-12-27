@@ -144,3 +144,79 @@ func TestSISUAuthenticateOAuthPKCEFlow(t *testing.T) {
 		t.Fatalf("expected Grounded tid 2105342780, got %v", tt["tid"])
 	}
 }
+
+func TestSISUAuthorizePreservesAuthenticateTitleId(t *testing.T) {
+	e := newEnv(t)
+
+	// 1. Device token.
+	st, dev := e.jsonDo("POST", "device.auth.xboxlive.com", "/device/authenticate", map[string]any{
+		"Properties":   map[string]any{"AuthMethod": "ProofOfPossession", "Id": "{dev-mcd1}", "DeviceType": "Nintendo"},
+		"RelyingParty": "http://auth.xboxlive.com",
+		"TokenType":    "JWT",
+	}, nil)
+	if st != http.StatusOK {
+		t.Fatalf("device auth: %d %v", st, dev)
+	}
+	devTok := dev["Token"].(string)
+
+	// 2. SISU /authenticate for an unmapped AppId carrying explicit TitleId.
+	body, _ := json.Marshal(map[string]any{
+		"AppId":       "00000000deadbeef",
+		"DeviceToken": devTok,
+		"Offers":      []string{"service::user.auth.xboxlive.com::MBI_SSL"},
+		"RedirectUri": "https://login.live.com/oauth20_desktop.srf",
+		"Sandbox":     "RETAIL",
+		"TitleId":     "1739375565",
+		"TokenType":   "code",
+	})
+	req := httptest.NewRequest(http.MethodPost, "https://sisu.xboxlive.com/authenticate", bytes.NewReader(body))
+	req.Host = "sisu.xboxlive.com"
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sisu /authenticate: %d %s", rec.Code, rec.Body.String())
+	}
+	sid := rec.Header().Get("X-SessionId")
+	if sid == "" {
+		t.Fatalf("expected X-SessionId")
+	}
+
+	// 3. Device-code MSA grant.
+	form := url.Values{"client_id": {"00000000deadbeef"}, "scope": {"service::user.auth.xboxlive.com::MBI_SSL"}, "response_type": {"device_code"}}
+	st, b := e.do("POST", "login.live.com", "/oauth20_connect.srf", "application/x-www-form-urlencoded", []byte(form.Encode()), nil)
+	if st != http.StatusOK {
+		t.Fatalf("connect: %d %s", st, b)
+	}
+	var dc map[string]any
+	_ = json.Unmarshal(b, &dc)
+	approve := url.Values{"code": {dc["user_code"].(string)}, "email": {"alice@openpak.org"}, "password": {"pw"}}
+	st, _ = e.do("POST", "openpak.org", "/link", "application/x-www-form-urlencoded", []byte(approve.Encode()), nil)
+	if st != http.StatusOK {
+		t.Fatalf("approve: %d", st)
+	}
+	poll := url.Values{"client_id": {"00000000deadbeef"}, "grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "device_code": {dc["device_code"].(string)}}
+	st, b = e.do("POST", "login.live.com", "/oauth20_token.srf", "application/x-www-form-urlencoded", []byte(poll.Encode()), nil)
+	if st != http.StatusOK {
+		t.Fatalf("token: %d %s", st, b)
+	}
+	var tk map[string]any
+	_ = json.Unmarshal(b, &tk)
+
+	// 4. SISU /authorize with that SessionId echoes TitleId 1739375565.
+	st, sisu := e.jsonDo("POST", "sisu.xboxlive.com", "/authorize", map[string]any{
+		"AccessToken":  "t=" + tk["access_token"].(string),
+		"AppId":        "00000000deadbeef",
+		"DeviceToken":  devTok,
+		"Sandbox":      "RETAIL",
+		"SessionId":    sid,
+		"RelyingParty": "http://xboxlive.com",
+	}, nil)
+	if st != http.StatusOK {
+		t.Fatalf("sisu /authorize: %d %v", st, sisu)
+	}
+	tt := sisu["TitleToken"].(map[string]any)["DisplayClaims"].(map[string]any)["xti"].(map[string]any)
+	if tt["tid"] != "1739375565" {
+		t.Fatalf("expected session tid 1739375565, got %v", tt["tid"])
+	}
+}
