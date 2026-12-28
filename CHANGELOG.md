@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix typed-nil `achClient` panic in `cmd/xbld/main.go` (and guard nil receivers in `internal/ach`) when `XBL_ACHIEVEMENTS_ADDR` is unset, which crashed `profile.xboxlive.com` (`Gamerscore`), `peoplehub.xboxlive.com` (for any user with friends/pending requests), and `achievements.xboxlive.com`.
 - Restore Minecraft Dungeons Switch Xbox Title ID to `1739375565` (`0x67ACC3CD`, reverting the bogus `1739551181` = `0x67AF71CD` decimal conversion that caused XAL to reject SISU sign-in on Switch) and remember valid numeric `TitleId` values from `POST sisu.xboxlive.com/authenticate` per `X-SessionId` for `POST sisu.xboxlive.com/authorize` (`openpak/prds#788`).
 - Implement `PUT`/`DELETE` `social.xboxlive.com/users/{who}/people/gt(<gamertag>)` and `/people/xuid(<xuid>)` backed by account core (`ResolveHandle`, `ListAccounts`, `RequestFriend`, `AcceptFriend`, `RemoveFriend`, `GetRelationship`, `ListOutgoingRequests`) with RTA `http://social.xboxlive.com/users/xuid(...)/friends` change notifications so players can add and remove friends by nickname in-game.
 - Support PeopleHub `/people/friends` (Minecraft Dungeons II / XSAPI v4+), `/people/xuids(...)`, `/people/search?q=`, `/people/recommendations`, `isFriend` field, and RTA title presence fallback.

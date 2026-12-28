@@ -265,3 +265,41 @@ func TestXboxLiveAchievementsAndGamerscore(t *testing.T) {
 		t.Fatalf("want Gamerscore 10, got %q", gs)
 	}
 }
+
+func TestNilAchievementsClientNoPanic(t *testing.T) {
+	e := newEnv(t)
+	// Assign a typed nil *ach.Client to ensure nil-receiver guards also protect
+	// profile, peoplehub, and achievements handlers even if a caller passes one.
+	var typedNil *ach.Client
+	e.app.Ach = typedNil
+	e.app.People.Ach = typedNil
+
+	aliceAuth, _ := e.signIn("alice")
+	_, _ = e.signIn("bob")
+	hdr := map[string]string{"Authorization": aliceAuth}
+
+	st, prof := e.jsonDo("GET", "profile.xboxlive.com",
+		"/users/gt(bob)/profile/settings?settings=Gamertag,Gamerscore", nil, hdr)
+	if st != http.StatusOK {
+		t.Fatalf("profile gt(bob) status=%d %v", st, prof)
+	}
+	st, ph := e.jsonDo("GET", "peoplehub.xboxlive.com",
+		"/users/me/people/social/decoration/presenceDetail", nil, hdr)
+	if st != http.StatusOK || len(ph["people"].([]any)) != 1 {
+		t.Fatalf("peoplehub status=%d %v", st, ph)
+	}
+	if ph["people"].([]any)[0].(map[string]any)["gamerScore"] != "0" {
+		t.Fatalf("expected gamerScore 0, got %v", ph)
+	}
+	st, achList := e.jsonDo("GET", "achievements.xboxlive.com",
+		"/users/me/achievements?titleId=1739375565", nil, hdr)
+	if st != http.StatusOK {
+		t.Fatalf("achievements list status=%d %v", st, achList)
+	}
+	st, _ = e.jsonDo("POST", "achievements.xboxlive.com",
+		"/users/me/achievements/00000000-0000-0000-0000-000067acc3cd/update/1739375565",
+		map[string]any{"achievements": []map[string]any{{"id": "1", "percentComplete": 100}}}, hdr)
+	if st != http.StatusOK {
+		t.Fatalf("achievements update status=%d", st)
+	}
+}

@@ -119,7 +119,7 @@ type TitleSummary struct {
 
 // Unlock records unlocks/progress for one account on (network, title).
 func (c *Client) Unlock(ctx context.Context, network, title, account string, items []UnlockItem) ([]Unlocked, error) {
-	if len(items) == 0 {
+	if c == nil || len(items) == 0 {
 		return nil, nil
 	}
 	var req pb
@@ -151,6 +151,9 @@ func (c *Client) Unlock(ctx context.Context, network, title, account string, ite
 
 // ListUnlocks lists an account's unlock/progress rows on network (and optional title).
 func (c *Client) ListUnlocks(ctx context.Context, network, title, account string, includeProgress bool) ([]TitleUnlocks, error) {
+	if c == nil {
+		return nil, nil
+	}
 	var req pb
 	req.msg(1, encodeRef(network, title))
 	req.str(2, account)
@@ -183,6 +186,9 @@ func (c *Client) ListUnlocks(ctx context.Context, network, title, account string
 
 // GetCatalogue fetches the catalogue for (network, title). An unknown title returns an empty Catalogue.
 func (c *Client) GetCatalogue(ctx context.Context, network, title string, includeHidden bool) (Catalogue, error) {
+	if c == nil {
+		return Catalogue{}, nil
+	}
 	var req pb
 	req.msg(1, encodeRef(network, title))
 	if includeHidden {
@@ -225,6 +231,9 @@ func (c *Client) GetCatalogue(ctx context.Context, network, title string, includ
 
 // ListTitles returns every title with unlock or play history for account on network.
 func (c *Client) ListTitles(ctx context.Context, account, network string) ([]TitleSummary, error) {
+	if c == nil {
+		return nil, nil
+	}
 	var req pb
 	req.str(1, account)
 	req.str(2, network)
