@@ -91,7 +91,7 @@ func TestMinecraftBedrockXBLSupport(t *testing.T) {
 		t.Fatalf("expected Bedrock MPSD maxMembersCount=40, got %v", maxM)
 	}
 
-	// 4. Club/media/reputation/mobile telemetry endpoints answer 200.
+	// 4. Club/media/reputation/mobile telemetry and accountstroubleshooter profile endpoints answer 200.
 	for _, tc := range []struct {
 		method, host, path string
 	}{
@@ -99,10 +99,83 @@ func TestMinecraftBedrockXBLSupport(t *testing.T) {
 		{"GET", "mediahub.xboxlive.com", "/screenshots/search"},
 		{"GET", "reputation.xboxlive.com", "/users/me/reputation"},
 		{"POST", "mobile.events.data.microsoft.com", "/OneCollector/1.0/"},
+		{"GET", "accountstroubleshooter.xboxlive.com", "/Users/current/profile"},
 	} {
 		code, _ := e.jsonDo(tc.method, tc.host, tc.path, nil, hdr)
 		if code != http.StatusOK && code != http.StatusNoContent {
 			t.Fatalf("%s %s%s -> %d", tc.method, tc.host, tc.path, code)
 		}
+	}
+
+	// 5. XAS /title/authenticate, /user/authenticate, and /xsts/authorize (with or without TitleToken)
+	// resolve Bedrock titleId 2047319603 from the MSA token's client_id and client-attested TitleId.
+	st, titleAuth := e.jsonDo("POST", "title.auth.xboxlive.com", "/title/authenticate", map[string]any{
+		"Properties": map[string]any{
+			"AuthMethod":  "RPS",
+			"DeviceToken": devTok,
+			"RpsTicket":   "t=" + tok["access_token"].(string),
+			"SiteName":    "user.auth.xboxlive.com",
+		},
+		"RelyingParty": "http://auth.xboxlive.com",
+		"TokenType":    "JWT",
+	}, nil)
+	if st != http.StatusOK {
+		t.Fatalf("title/authenticate (RPS): %d %v", st, titleAuth)
+	}
+	if got := titleAuth["DisplayClaims"].(map[string]any)["xti"].(map[string]any)["tid"]; got != "2047319603" {
+		t.Fatalf("title/authenticate (RPS) tid=%v, want 2047319603", got)
+	}
+
+	st, titleAttest := e.jsonDo("POST", "title.auth.xboxlive.com", "/title/authenticate", map[string]any{
+		"Properties": map[string]any{
+			"DeviceToken": devTok,
+			"TitleId":     "2047319603",
+		},
+		"RelyingParty": "http://auth.xboxlive.com",
+		"TokenType":    "JWT",
+	}, nil)
+	if st != http.StatusOK {
+		t.Fatalf("title/authenticate (TitleId): %d %v", st, titleAttest)
+	}
+	if got := titleAttest["DisplayClaims"].(map[string]any)["xti"].(map[string]any)["tid"]; got != "2047319603" {
+		t.Fatalf("title/authenticate (TitleId) tid=%v, want 2047319603", got)
+	}
+
+	st, userAuth := e.jsonDo("POST", "user.auth.xboxlive.com", "/user/authenticate", map[string]any{
+		"Properties": map[string]any{
+			"AuthMethod": "RPS",
+			"RpsTicket":  "t=" + tok["access_token"].(string),
+			"SiteName":   "user.auth.xboxlive.com",
+		},
+		"RelyingParty": "http://auth.xboxlive.com",
+		"TokenType":    "JWT",
+	}, nil)
+	if st != http.StatusOK {
+		t.Fatalf("user/authenticate: %d %v", st, userAuth)
+	}
+	st, xstsDU := e.jsonDo("POST", "xsts.auth.xboxlive.com", "/xsts/authorize", map[string]any{
+		"RelyingParty": "https://b980a380.minecraft.playfabapi.com/",
+		"TokenType":    "JWT",
+		"Properties": map[string]any{
+			"DeviceToken": devTok,
+			"UserTokens":  []string{userAuth["Token"].(string)},
+			"SandboxId":   "RETAIL",
+		},
+	}, nil)
+	if st != http.StatusOK {
+		t.Fatalf("xsts/authorize (DU): %d %v", st, xstsDU)
+	}
+	if got := xstsDU["DisplayClaims"].(map[string]any)["xti"].(map[string]any)["tid"]; got != "2047319603" {
+		t.Fatalf("xsts/authorize (DU) tid=%v, want 2047319603", got)
+	}
+}
+
+func TestMergeTitlesPreservesDefaults(t *testing.T) {
+	got := mergeTitles("000000004426B87D=1739375565,00000000CAFEBABE=123456789")
+	if got["00000000441CC96B"] != "2047319603" {
+		t.Fatalf("mergeTitles dropped Bedrock default: %v", got)
+	}
+	if got["00000000CAFEBABE"] != "123456789" {
+		t.Fatalf("mergeTitles missing extra override: %v", got)
 	}
 }

@@ -7,7 +7,7 @@
 | `login.live.com` | MSA sign-in: `/oauth20_connect.srf` (device code), `/oauth20_authorize.srf` (interactive browser OAuth2 + PKCE S256), `/oauth20_token.srf` (device code, authorization code, and refresh grants), and `/link` (two-factor supported) |
 | `device.auth`, `title.auth`, `user.auth`, `xsts.auth`, `sisu.xboxlive.com` | device token, title and user tokens, SISU authenticate/authorize, XSTS for any relying party |
 | `title.mgt.xboxlive.com` | NSAL documents (default and per title) |
-| `profile.xboxlive.com` | profile settings (single, batch, social group) |
+| `profile.xboxlive.com`, `accountstroubleshooter.xboxlive.com` | profile settings (single, batch, social group, and `/Users/current/profile`) |
 | `social.xboxlive.com`, `peoplehub.xboxlive.com` | friend list, add/remove by gamertag (`gt(...)`) or XUID (`xuid(...)`) backed by account core (`RequestFriend`/`AcceptFriend`/`RemoveFriend`), PeopleHub `/people/social`, `/people/friends`, `/people/batch`, `/people/xuids(...)`, and `/people/search` with presence |
 | `userpresence.xboxlive.com` | presence set/get/batch, heartbeat |
 | `sessiondirectory.xboxlive.com` | MPSD: sessions, members, handles (activity, invite, transfer, search), activity query, shoulder taps |

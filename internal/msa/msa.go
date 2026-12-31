@@ -229,8 +229,12 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 		case acct == "":
 			oauthError(w, http.StatusBadRequest, "authorization_pending", "The user has not yet approved this code.")
 		default:
-			s.Log.Info("msa device code redeemed", "client", g.clientID)
-			s.issue(w, acct, g.scope)
+			cid := g.clientID
+			if cid == "" {
+				cid = r.Form.Get("client_id")
+			}
+			s.Log.Info("msa device code redeemed", "client", cid)
+			s.issue(w, acct, g.scope, cid)
 		}
 	case "authorization_code":
 		code := r.Form.Get("code")
@@ -279,8 +283,12 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 		if scope == "" {
 			scope = ac.scope
 		}
-		s.Log.Info("msa authorization code redeemed", "client", ac.clientID)
-		s.issue(w, ac.account, scope)
+		cid := ac.clientID
+		if cid == "" {
+			cid = r.Form.Get("client_id")
+		}
+		s.Log.Info("msa authorization code redeemed", "client", cid)
+		s.issue(w, ac.account, scope, cid)
 	case "refresh_token":
 		c, err := s.Tokens.Verify(r.Form.Get("refresh_token"), token.MSARefresh)
 		if err != nil {
@@ -295,20 +303,24 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 		if scope == "" {
 			scope = c.Scope
 		}
-		s.issue(w, c.Account, scope)
+		cid := c.ClientID
+		if cid == "" {
+			cid = r.Form.Get("client_id")
+		}
+		s.issue(w, c.Account, scope, cid)
 	default:
 		s.Log.Warn("msa unsupported grant", "grant_type", gt)
 		oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "unsupported grant_type")
 	}
 }
 
-func (s *Service) issue(w http.ResponseWriter, account, scope string) {
+func (s *Service) issue(w http.ResponseWriter, account, scope, clientID string) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token_type":    "bearer",
 		"expires_in":    int(accessTTL.Seconds()),
 		"scope":         scope,
-		"access_token":  s.Tokens.Mint(token.Claims{Kind: token.MSAAccess, Account: account, Scope: scope}, accessTTL),
-		"refresh_token": s.Tokens.Mint(token.Claims{Kind: token.MSARefresh, Account: account, Scope: scope}, refreshTTL),
+		"access_token":  s.Tokens.Mint(token.Claims{Kind: token.MSAAccess, Account: account, Scope: scope, ClientID: clientID}, accessTTL),
+		"refresh_token": s.Tokens.Mint(token.Claims{Kind: token.MSARefresh, Account: account, Scope: scope, ClientID: clientID}, refreshTTL),
 		"user_id":       fmt.Sprintf("%016x", ident.XUIDFor(account)),
 	})
 }

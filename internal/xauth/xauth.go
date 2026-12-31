@@ -72,6 +72,21 @@ func validTitleID(raw string) string {
 	return strconv.FormatUint(v, 10)
 }
 
+func parseTitleID(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return validTitleID(s)
+	}
+	var n uint64
+	if json.Unmarshal(raw, &n) == nil && n > 0 && n <= 0xffffffff {
+		return strconv.FormatUint(n, 10)
+	}
+	return ""
+}
+
 func (s *Service) recordSession(sid, tid string) {
 	if sid == "" || tid == "" {
 		return
@@ -202,21 +217,18 @@ type rpsReq struct {
 		RpsTicket   string
 		SiteName    string
 		DeviceToken string
+		TitleId     json.RawMessage
 	}
 	RelyingParty string
 }
 
-// msaAccount reads "t=<access>" (or "d=<access>") into an account.
-func (s *Service) msaAccount(ticket string) (string, error) {
+// msaClaims reads "t=<access>" (or "d=<access>") into verified MSA claims.
+func (s *Service) msaClaims(ticket string) (*token.Claims, error) {
 	_, t, _ := strings.Cut(ticket, "=")
 	if t == "" {
 		t = ticket
 	}
-	c, err := s.Tokens.Verify(t, token.MSAAccess)
-	if err != nil {
-		return "", err
-	}
-	return c.Account, nil
+	return s.Tokens.Verify(t, token.MSAAccess)
 }
 
 func (s *Service) title(w http.ResponseWriter, r *http.Request) {
@@ -225,8 +237,21 @@ func (s *Service) title(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
 		return
 	}
-	tid := s.DefaultTitle
-	tok := s.Tokens.Mint(token.Claims{Kind: token.Title, Title: tid}, userTTL)
+	var device string
+	if d, err := s.Tokens.Verify(req.Properties.DeviceToken, token.Device); err == nil {
+		device = d.Device
+	}
+	tid := parseTitleID(req.Properties.TitleId)
+	if tid == "" && req.Properties.RpsTicket != "" {
+		if mc, err := s.msaClaims(req.Properties.RpsTicket); err == nil {
+			tid = s.mappedTitleFor(mc.ClientID)
+		}
+	}
+	if tid == "" {
+		tid = s.DefaultTitle
+	}
+	tok := s.Tokens.Mint(token.Claims{Kind: token.Title, Title: tid, Device: device}, userTTL)
+	s.Log.Info("title token", "title", tid)
 	writeJSON(w, http.StatusOK, resp(tok, userTTL, map[string]any{"xti": map[string]any{"tid": tid}}))
 }
 
@@ -236,13 +261,14 @@ func (s *Service) user(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
 		return
 	}
-	acct, err := s.msaAccount(req.Properties.RpsTicket)
+	mc, err := s.msaClaims(req.Properties.RpsTicket)
 	if err != nil {
 		unauthorized(w, 2148916233)
 		return
 	}
-	tok := s.Tokens.Mint(token.Claims{Kind: token.User, Account: acct}, userTTL)
-	writeJSON(w, http.StatusOK, resp(tok, userTTL, map[string]any{"xui": []any{map[string]any{"uhs": s.Tokens.UserHash(acct)}}}))
+	tid := s.mappedTitleFor(mc.ClientID)
+	tok := s.Tokens.Mint(token.Claims{Kind: token.User, Account: mc.Account, Title: tid}, userTTL)
+	writeJSON(w, http.StatusOK, resp(tok, userTTL, map[string]any{"xui": []any{map[string]any{"uhs": s.Tokens.UserHash(mc.Account)}}}))
 }
 
 type sisuAuthReq struct {
@@ -252,7 +278,7 @@ type sisuAuthReq struct {
 	Query       map[string]string `json:"Query"`
 	RedirectUri string            `json:"RedirectUri"`
 	Sandbox     string            `json:"Sandbox"`
-	TitleId     string            `json:"TitleId"`
+	TitleId     json.RawMessage   `json:"TitleId"`
 	TokenType   string            `json:"TokenType"`
 }
 
@@ -295,7 +321,7 @@ func (s *Service) sisuAuthenticate(w http.ResponseWriter, r *http.Request) {
 			q.Set(k, v)
 		}
 	}
-	tid := validTitleID(req.TitleId)
+	tid := parseTitleID(req.TitleId)
 	if tid != "" {
 		s.recordSession(sid, tid)
 	} else {
@@ -321,8 +347,16 @@ type sisuReq struct {
 	UseModernGamertag bool
 }
 
+func (s *Service) mappedTitleFor(appID string) string {
+	key := strings.ToUpper(strings.TrimSpace(appID))
+	if key == "" {
+		return ""
+	}
+	return s.Titles[key]
+}
+
 func (s *Service) titleFor(appID string) string {
-	if t, ok := s.Titles[strings.ToUpper(appID)]; ok {
+	if t := s.mappedTitleFor(appID); t != "" {
 		return t
 	}
 	return s.DefaultTitle
@@ -334,7 +368,7 @@ func (s *Service) sisu(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
 		return
 	}
-	acct, err := s.msaAccount(req.AccessToken)
+	mc, err := s.msaClaims(req.AccessToken)
 	if err != nil {
 		s.Log.Warn("sisu: msa token rejected", "app", req.AppId)
 		unauthorized(w, 2148916233)
@@ -346,7 +380,7 @@ func (s *Service) sisu(w http.ResponseWriter, r *http.Request) {
 		unauthorized(w, 2148916227)
 		return
 	}
-	u, err := s.Dir.ByAccount(r.Context(), acct)
+	u, err := s.Dir.ByAccount(r.Context(), mc.Account)
 	if err != nil {
 		s.Log.Warn("sisu: account unavailable", "err", err)
 		unauthorized(w, 2148916233)
@@ -354,14 +388,20 @@ func (s *Service) sisu(w http.ResponseWriter, r *http.Request) {
 	}
 	tid := s.sessionTitle(req.SessionId)
 	if tid == "" {
-		tid = s.titleFor(req.AppId)
+		tid = s.mappedTitleFor(req.AppId)
+	}
+	if tid == "" {
+		tid = s.mappedTitleFor(mc.ClientID)
+	}
+	if tid == "" {
+		tid = s.DefaultTitle
 	}
 	rp := req.RelyingParty
 	if rp == "" {
 		rp = "http://xboxlive.com"
 	}
 	title := s.Tokens.Mint(token.Claims{Kind: token.Title, Title: tid, Device: dev.Device}, userTTL)
-	user := s.Tokens.Mint(token.Claims{Kind: token.User, Account: acct}, userTTL)
+	user := s.Tokens.Mint(token.Claims{Kind: token.User, Account: mc.Account, Title: tid}, userTTL)
 	xst := s.mintXSTS(u, rp, dev.Device, tid)
 	sandbox := req.Sandbox
 	if sandbox == "" {
@@ -371,7 +411,7 @@ func (s *Service) sisu(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"DeviceToken":        req.DeviceToken,
 		"TitleToken":         resp(title, userTTL, map[string]any{"xti": map[string]any{"tid": tid}}),
-		"UserToken":          resp(user, userTTL, map[string]any{"xui": []any{map[string]any{"uhs": s.Tokens.UserHash(acct)}}}),
+		"UserToken":          resp(user, userTTL, map[string]any{"xui": []any{map[string]any{"uhs": s.Tokens.UserHash(mc.Account)}}}),
 		"AuthorizationToken": resp(xst, xstsTTL, map[string]any{"xui": []any{s.xui(u)}}),
 		"WebPage":            "https://sisu.xboxlive.com/client/v33/default/view/index.html",
 		"Sandbox":            sandbox,
@@ -421,24 +461,30 @@ func (s *Service) xsts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad request"})
 		return
 	}
-	var device, tid string
+	var device, titleFromToken string
 	if d, err := s.Tokens.Verify(req.Properties.DeviceToken, token.Device); err == nil {
 		device = d.Device
 	}
 	if t, err := s.Tokens.Verify(req.Properties.TitleToken, token.Title); err == nil {
-		tid = t.Title
+		titleFromToken = t.Title
 	}
-	if tid == "" {
-		tid = s.DefaultTitle
-	}
+	tid := titleFromToken
 	claims := map[string]any{}
 	tok := ""
+	includeXti := titleFromToken != ""
 	if len(req.Properties.UserTokens) > 0 {
 		uc, err := s.Tokens.Verify(req.Properties.UserTokens[0], token.User)
 		if err != nil {
 			s.Log.Warn("xsts: user token rejected", "rp", req.RelyingParty)
 			unauthorized(w, 2148916233)
 			return
+		}
+		if tid == "" && uc.Title != "" {
+			tid = uc.Title
+			includeXti = true
+		}
+		if tid == "" {
+			tid = s.DefaultTitle
 		}
 		u, err := s.Dir.ByAccount(r.Context(), uc.Account)
 		if err != nil {
@@ -448,13 +494,19 @@ func (s *Service) xsts(w http.ResponseWriter, r *http.Request) {
 		tok = s.mintXSTS(u, req.RelyingParty, device, tid)
 		claims["xui"] = []any{s.xui(u)}
 	} else {
+		if tid == "" {
+			tid = s.DefaultTitle
+		}
 		// Device/title-only XSTS (no user).
 		tok = s.Tokens.Mint(token.Claims{Kind: token.XSTS, RP: req.RelyingParty, Device: device, Title: tid}, xstsTTL)
+		includeXti = true
 	}
 	if device != "" {
 		claims["xdi"] = map[string]any{"did": device, "dcs": "0"}
 	}
-	claims["xti"] = map[string]any{"tid": tid}
+	if includeXti {
+		claims["xti"] = map[string]any{"tid": tid}
+	}
 	s.Log.Info("xsts authorize", "rp", req.RelyingParty, "title", tid)
 	writeJSON(w, http.StatusOK, resp(tok, xstsTTL, claims))
 }

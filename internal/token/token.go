@@ -29,15 +29,16 @@ const (
 
 // Claims is what a token carries.
 type Claims struct {
-	Kind    string `json:"k"`
-	Account string `json:"a,omitempty"`
-	XUID    uint64 `json:"x,omitempty"`
-	RP      string `json:"r,omitempty"`
-	Device  string `json:"d,omitempty"`
-	Title   string `json:"t,omitempty"`
-	Scope   string `json:"s,omitempty"`
-	Exp     int64  `json:"e"`
-	Nonce   string `json:"n"`
+	Kind     string `json:"k"`
+	Account  string `json:"a,omitempty"`
+	XUID     uint64 `json:"x,omitempty"`
+	RP       string `json:"r,omitempty"`
+	Device   string `json:"d,omitempty"`
+	Title    string `json:"t,omitempty"`
+	ClientID string `json:"c,omitempty"`
+	Scope    string `json:"s,omitempty"`
+	Exp      int64  `json:"e"`
+	Nonce    string `json:"n"`
 }
 
 // Expired reports whether the claims are past their expiry.

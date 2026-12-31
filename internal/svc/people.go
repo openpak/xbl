@@ -209,6 +209,22 @@ func (p *People) Profile(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	path := r.URL.Path
+	if strings.EqualFold(strings.TrimRight(path, "/"), "/users/current/profile") {
+		u, err := p.Dir.ByAccount(ctx, c.Account)
+		if err != nil {
+			p.write(w, http.StatusNotFound, map[string]any{"code": 404})
+			return
+		}
+		p.write(w, http.StatusOK, map[string]any{
+			"id":                   u.XUIDString(),
+			"xuid":                 u.XUIDString(),
+			"gamerTag":             u.Gamertag,
+			"modernGamertag":       u.Gamertag,
+			"modernGamertagSuffix": "",
+			"uniqueModernGamertag": u.Gamertag,
+		})
+		return
+	}
 	if strings.EqualFold(path, "/users/batch/profile/settings") && r.Method == http.MethodPost {
 		var req struct {
 			UserIds  []string `json:"userIds"`

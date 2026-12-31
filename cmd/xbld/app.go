@@ -106,7 +106,8 @@ func (a *App) init() {
 	a.hosts = map[string]http.Handler{
 		"rta.xboxlive.com":                 a.Hub,
 		"sessiondirectory.xboxlive.com":    a.MPSD,
-		"profile.xboxlive.com":             http.HandlerFunc(p.Profile),
+		"profile.xboxlive.com":                http.HandlerFunc(p.Profile),
+		"accountstroubleshooter.xboxlive.com": http.HandlerFunc(p.Profile),
 		"social.xboxlive.com":              http.HandlerFunc(p.Social),
 		"peoplehub.xboxlive.com":           http.HandlerFunc(p.PeopleHub),
 		"userpresence.xboxlive.com":        http.HandlerFunc(p.Presence),

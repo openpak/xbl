@@ -47,6 +47,22 @@ func pairs(s string) map[string]string {
 	return m
 }
 
+const defaultXBLTitles = "000000004426B87D=1739375565,00000000497C1B94=1805509784,000000004027A245=2105342780,00000000441CC96B=2047319603,00000000445D26CC=1639060910"
+
+// mergeTitles starts from the built-in MSA client_id -> Xbox TitleId mappings
+// and overlays any explicit XBL_TITLES entries so an older environment setting
+// never drops newly added titles (such as Minecraft Bedrock).
+func mergeTitles(extra string) map[string]string {
+	titles := map[string]string{}
+	for k, v := range pairs(defaultXBLTitles) {
+		titles[strings.ToUpper(k)] = v
+	}
+	for k, v := range pairs(extra) {
+		titles[strings.ToUpper(k)] = v
+	}
+	return titles
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck(env("XBL_HEALTH_ADDR", "127.0.0.1:23512")))
@@ -92,10 +108,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	titles := map[string]string{}
-	for k, v := range pairs(env("XBL_TITLES", "000000004426B87D=1739375565,00000000497C1B94=1805509784,000000004027A245=2105342780,00000000441CC96B=2047319603,00000000445D26CC=1639060910")) {
-		titles[strings.ToUpper(k)] = v
-	}
+	titles := mergeTitles(os.Getenv("XBL_TITLES"))
 	var achClient svc.Achievements
 	if achAddr := os.Getenv("XBL_ACHIEVEMENTS_ADDR"); achAddr != "" {
 		achKey := env("XBL_ACHIEVEMENTS_KEY", os.Getenv("ACHIEVEMENTS_INTERNAL_KEY"))
