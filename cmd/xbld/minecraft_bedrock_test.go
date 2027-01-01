@@ -107,6 +107,59 @@ func TestMinecraftBedrockXBLSupport(t *testing.T) {
 		}
 	}
 
+	// 4b. userstats.xboxlive.com/batch?operation=read echoes requestedusers and requestedscids
+	// with empty stats arrays (never returning users: [], which causes Switch Bedrock to OOB-read
+	// results[0] past XSAPI's 8-byte result buffer).
+	const scidA = "4fc10100-5f7a-4470-899b-280835760c07"
+	const scidB = "00000000-0000-0000-0000-00007a079e33"
+	st, statsResp := e.jsonDo("POST", "userstats.xboxlive.com", "/batch?operation=read", map[string]any{
+		"requestedusers": []string{"2574500013247750"},
+		"requestedscids": []map[string]any{
+			{"scid": scidA, "requestedstats": []string{"MinutesPlayed", "BlockBrokenTotal"}},
+			{"scid": scidB, "requestedstats": []string{"DistanceTravelled"}},
+		},
+	}, hdr)
+	if st != http.StatusOK {
+		t.Fatalf("userstats /batch: %d %v", st, statsResp)
+	}
+	users, ok := statsResp["users"].([]any)
+	if !ok || len(users) != 1 {
+		t.Fatalf("userstats /batch users=%v, want 1 entry", statsResp["users"])
+	}
+	u0 := users[0].(map[string]any)
+	if u0["xuid"] != "2574500013247750" {
+		t.Fatalf("userstats /batch xuid=%v, want 2574500013247750", u0["xuid"])
+	}
+	scids, ok := u0["scids"].([]any)
+	if !ok || len(scids) != 2 {
+		t.Fatalf("userstats /batch scids=%v, want 2 entries", u0["scids"])
+	}
+	if scids[0].(map[string]any)["scid"] != scidA || len(scids[0].(map[string]any)["stats"].([]any)) != 0 {
+		t.Fatalf("userstats /batch scids[0]=%v", scids[0])
+	}
+	if scids[1].(map[string]any)["scid"] != scidB || len(scids[1].(map[string]any)["stats"].([]any)) != 0 {
+		t.Fatalf("userstats /batch scids[1]=%v", scids[1])
+	}
+
+	// Empty batch body still populates the caller's XUID so users is never empty.
+	st, statsFallback := e.jsonDo("POST", "userstats.xboxlive.com", "/batch?operation=read", map[string]any{}, hdr)
+	if st != http.StatusOK {
+		t.Fatalf("userstats /batch fallback: %d %v", st, statsFallback)
+	}
+	if fu, ok := statsFallback["users"].([]any); !ok || len(fu) != 1 || fu[0].(map[string]any)["xuid"] == "" {
+		t.Fatalf("userstats /batch fallback users=%v, want 1 entry with caller xuid", statsFallback["users"])
+	}
+
+	// Single-user GET /users/xuid(...)/scids/{scid}/stats/... also populates users and scids.
+	st, statsGet := e.jsonDo("GET", "userstats.xboxlive.com", "/users/me/scids/"+scidA+"/stats/MinutesPlayed", nil, hdr)
+	if st != http.StatusOK {
+		t.Fatalf("userstats GET: %d %v", st, statsGet)
+	}
+	gu := statsGet["users"].([]any)
+	if len(gu) != 1 || len(gu[0].(map[string]any)["scids"].([]any)) != 1 || gu[0].(map[string]any)["scids"].([]any)[0].(map[string]any)["scid"] != scidA {
+		t.Fatalf("userstats GET body=%v", statsGet)
+	}
+
 	// 5. XAS /title/authenticate, /user/authenticate, and /xsts/authorize (with or without TitleToken)
 	// resolve Bedrock titleId 2047319603 from the MSA token's client_id and client-attested TitleId.
 	st, titleAuth := e.jsonDo("POST", "title.auth.xboxlive.com", "/title/authenticate", map[string]any{

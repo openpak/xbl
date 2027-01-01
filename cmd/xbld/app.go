@@ -114,7 +114,7 @@ func (a *App) init() {
 		"privacy.xboxlive.com":             http.HandlerFunc(p.Privacy),
 		"notify.xboxlive.com":              http.HandlerFunc(p.Notify),
 		"images-eds.xboxlive.com":          http.HandlerFunc(p.Image),
-		"userstats.xboxlive.com":           http.HandlerFunc(p.Empty),
+		"userstats.xboxlive.com":           http.HandlerFunc(p.UserStats),
 		"statswrite.xboxlive.com":          http.HandlerFunc(p.Empty),
 		"achievements.xboxlive.com":        http.HandlerFunc(p.Achievements),
 		"titlestorage.xboxlive.com":        http.HandlerFunc(p.Empty),

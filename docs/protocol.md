@@ -15,7 +15,8 @@
 | `rta.xboxlive.com` | the Real-Time Activity websocket (`rta.xboxlive.com.V2`): MPSD connection ids, session taps, MPSD & MPA game invites, social relationship updates, presence changes |
 | `notify.xboxlive.com` | notification endpoint registration |
 | `achievements.xboxlive.com` | XSAPI v2 Title-Managed Achievements (`POST /users/xuid(...)/achievements/{scid}/update/{titleId}`, `GET /users/xuid(...)/achievements`, `GET /users/xuid(...)/achievements/{scid}/{id}`), backed by the neutral `achievements` core (`network = "xbox"`) |
-| `privacy`, `userstats`, `client-strings`, ... | permissive or empty answers |
+| `userstats.xboxlive.com` | XSAPI user statistics reads (`POST /batch?operation=read` and `GET /users/.../scids/{scid}/stats/...`), echoing requested XUIDs (defaulting to the caller) and SCIDs with empty `stats` arrays so titles that index `results[0]` do not read past XSAPI's buffer |
+| `privacy`, `client-strings`, ... | permissive or empty answers |
 | `vortex-events.xboxlive.com`, `*.data.microsoft.com`, `self.events.data.microsoft.com` | telemetry, accepted and dropped |
 | `images-eds.xboxlive.com` | gamerpics (the account's avatar) |
 

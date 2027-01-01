@@ -862,6 +862,71 @@ func (p *People) Notify(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// UserStats serves userstats.xboxlive.com (XSAPI batch and single-user stat
+// reads). Returning an empty "users" array on POST /batch?operation=read causes
+// Minecraft Bedrock Switch clients to read past XSAPI's 8-byte result buffer
+// without checking resultsCount > 0, so every requested user (defaulting to the
+// caller) is returned with its requested SCIDs and empty stat lists.
+func (p *People) UserStats(w http.ResponseWriter, r *http.Request) {
+	c, err := p.Auth(r)
+	if err != nil {
+		p.write(w, http.StatusUnauthorized, nil)
+		return
+	}
+	low := strings.ToLower(r.URL.Path)
+	switch {
+	case strings.HasPrefix(low, "/batch") && r.Method == http.MethodPost:
+		var req struct {
+			RequestedUsers []string `json:"requestedusers"`
+			RequestedSCIDs []struct {
+				SCID string `json:"scid"`
+			} `json:"requestedscids"`
+		}
+		_ = json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req)
+		scids := make([]map[string]any, 0, len(req.RequestedSCIDs))
+		for _, rs := range req.RequestedSCIDs {
+			if id := strings.TrimSpace(rs.SCID); id != "" {
+				scids = append(scids, map[string]any{"scid": id, "stats": []any{}})
+			}
+		}
+		xuids := make([]string, 0, len(req.RequestedUsers))
+		for _, u := range req.RequestedUsers {
+			if x := strings.TrimSpace(u); x != "" {
+				xuids = append(xuids, x)
+			}
+		}
+		if len(xuids) == 0 {
+			xuids = []string{strconv.FormatUint(c.XUID, 10)}
+		}
+		users := make([]map[string]any, 0, len(xuids))
+		for _, x := range xuids {
+			users = append(users, map[string]any{"xuid": x, "scids": scids})
+		}
+		p.write(w, http.StatusOK, map[string]any{"groups": []any{}, "users": users})
+	case strings.Contains(low, "/stats") && r.Method == http.MethodGet:
+		xuidStr := strconv.FormatUint(c.XUID, 10)
+		if u, _, ok := p.target(r.Context(), c, r.URL.Path); ok && u != nil {
+			xuidStr = u.XUIDString()
+		}
+		scids := []map[string]any{}
+		if idx := strings.Index(low, "/scids/"); idx >= 0 {
+			rest := r.URL.Path[idx+len("/scids/"):]
+			if scid, _, ok := strings.Cut(rest, "/"); ok && strings.TrimSpace(scid) != "" {
+				scids = append(scids, map[string]any{"scid": strings.TrimSpace(scid), "stats": []any{}})
+			}
+		}
+		p.write(w, http.StatusOK, map[string]any{
+			"groups": []any{},
+			"users":  []map[string]any{{"xuid": xuidStr, "scids": scids}},
+		})
+	case r.Method == http.MethodPut || r.Method == http.MethodPost || r.Method == http.MethodDelete:
+		io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+		w.WriteHeader(http.StatusOK)
+	default:
+		p.write(w, http.StatusNotFound, map[string]any{"code": 404})
+	}
+}
+
 // Empty answers the services a title may touch but nothing depends on:
 // stats, achievements, title storage, string verification, multiplayer
 // activity and leaderboards.
